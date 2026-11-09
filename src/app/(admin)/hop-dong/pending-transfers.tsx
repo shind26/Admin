@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRightLeft, FileText } from "lucide-react";
 import type { PendingRoomTransferRequest } from "@/lib/queries";
 import { RoomTransferDialog, type RoomOptionSimple } from "./room-transfer-dialog";
 import styles from "@/components/business.module.css";
@@ -51,20 +50,6 @@ export function PendingTransfersQueue({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div
-            style={{
-              background: "var(--primary)",
-              color: "var(--bg-surface)",
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <ArrowRightLeft size={15} />
-          </div>
           <h2 style={{ fontSize: 14, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
             Yêu cầu đổi phòng
           </h2>
@@ -91,7 +76,7 @@ export function PendingTransfersQueue({
           <thead>
             <tr>
               <th>Khách thuê</th>
-              <th>Lộ trình đổi phòng</th>
+              <th style={{ width: "26%" }}>Lộ trình đổi phòng</th>
               <th>Ngày hẹn dọn</th>
               <th>Tài chính</th>
               <th>Lý do</th>
@@ -113,7 +98,7 @@ export function PendingTransfersQueue({
                     )}
                   </div>
                 </td>
-                <td>
+                <td style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
                   <div>
                     <span style={{ color: "var(--text-muted)", fontSize: 12 }}>Cũ: </span>
                     <strong style={{ color: "var(--text-main)" }}>
@@ -124,7 +109,7 @@ export function PendingTransfersQueue({
                     </span>
                   </div>
                   <div style={{ marginTop: 3 }}>
-                    <strong style={{ color: "var(--text-main)", marginRight: 4, fontSize: 12 }}>➔ Mới: </strong>
+                    <strong style={{ color: "var(--text-main)", marginRight: 4, fontSize: 12 }}>Mới: </strong>
                     <strong style={{ color: "var(--text-main)" }}>
                       {req.ten_phong_moi || req.ma_phong_moi}
                     </strong>
@@ -138,7 +123,7 @@ export function PendingTransfersQueue({
                     {date(req.thoi_gian_hen)}
                   </strong>
                 </td>
-                <td>
+                <td style={{ whiteSpace: "nowrap" }}>
                   <div>
                     Cọc: <strong>{money(req.tien_coc_bao_luu)}</strong>
                   </div>
@@ -168,7 +153,7 @@ export function PendingTransfersQueue({
                         whiteSpace: "nowrap",
                       }}
                     >
-                      <FileText size={13} /> Chi tiết HĐ
+                      Chi tiết HĐ
                     </Link>
 
                     <RoomTransferDialog

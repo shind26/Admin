@@ -1,5 +1,6 @@
 /** Giá trị ghi xuống database; chấp nhận các nhãn cũ từ URL hoặc form đã mở trước đó. */
 export function contractStatus(value: string): string {
+  if (value === "Đang thuê") return "Còn hạn";
   return value === "Đã kết thúc" ? "Đã thanh lý" : value;
 }
 

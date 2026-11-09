@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Clock, FileText } from "lucide-react";
 import type { PendingLiquidationRequest } from "@/lib/queries";
 import { LiquidationDialog } from "./[maHopDong]/liquidation-dialog";
 import styles from "@/components/business.module.css";
@@ -49,20 +48,6 @@ export function PendingLiquidationQueue({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div
-            style={{
-              background: "var(--primary)",
-              color: "var(--bg-surface)",
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Clock size={15} />
-          </div>
           <h2 style={{ fontSize: 14, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
             Yêu cầu trả phòng & Thanh lý hợp đồng
           </h2>
@@ -181,7 +166,7 @@ export function PendingLiquidationQueue({
                           whiteSpace: "nowrap",
                         }}
                       >
-                        <FileText size={13} /> Chi tiết HĐ
+                        Chi tiết HĐ
                       </Link>
 
                       <LiquidationDialog

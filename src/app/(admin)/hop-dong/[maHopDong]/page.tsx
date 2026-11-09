@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeft, Printer, FileCheck } from "lucide-react";
+
 import { AdminShell } from "@/components/admin-shell";
 import { AdminPageSkeleton } from "@/components/admin-skeleton";
-import { getContractDetail, getTenantOptions, getRoomOptions } from "@/lib/queries";
+import { getContractDetail, getTenantOptions } from "@/lib/queries";
 import { ScopeQuery } from "@/lib/scope";
 import { requireScope } from "@/lib/session";
 import { ContractPrintBar } from "./print-bar";
@@ -12,8 +12,8 @@ import {
   RemoveOccupantButton,
   ProvisionOccupantButton,
 } from "../contract-forms";
-import { LiquidationDialog } from "./liquidation-dialog";
-import { RoomTransferDialog } from "../room-transfer-dialog";
+
+
 import { PendingExtensionsQueue } from "../pending-extensions";
 import type { PendingContractExtension } from "@/lib/queries";
 import styles from "./contract-detail.module.css";
@@ -72,14 +72,6 @@ function daysLeft(ngayKt: string | null) {
   );
 }
 
-function statusTone(status: string | null, remaining: number | null) {
-  if (status === "Đã thanh lý") return styles.badgeMuted;
-  if (remaining !== null && remaining <= 30) return styles.badgeWarn;
-  if (status === "Còn hạn" || status === "Đang thuê") return styles.badgeOk;
-  if (status === "Đã đặt cọc") return styles.badgeInfo;
-  return styles.badgeMuted;
-}
-
 function ContractDetailContent({ params }: { params: Params }) {
   return (
     <Suspense fallback={<AdminPageSkeleton />}>
@@ -92,10 +84,9 @@ async function ContractBody({ params }: { params: Params }) {
   const { scope } = await requireScope();
   const scopeQuery = new ScopeQuery(scope);
   const { maHopDong } = await params;
-  const [bundle, tenantOptions, emptyRooms] = await Promise.all([
+  const [bundle, tenantOptions] = await Promise.all([
     getContractDetail(decodeURIComponent(maHopDong), scopeQuery),
     getTenantOptions(scopeQuery),
-    getRoomOptions(scopeQuery, { excludeRentedOrReserved: true }),
   ]);
 
   if (!bundle) {
@@ -103,7 +94,7 @@ async function ContractBody({ params }: { params: Params }) {
       <AdminShell active="contract">
         <div className={styles.backRow}>
           <Link href="/hop-dong" className={styles.backLink}>
-            <ArrowLeft size={15} /> Quay lại danh sách hợp đồng
+            Quay lại danh sách hợp đồng
           </Link>
         </div>
         <section className={styles.section}>
@@ -116,7 +107,7 @@ async function ContractBody({ params }: { params: Params }) {
     );
   }
 
-  const { hopDong, nguoiO, phuLuc, hoaDon, bienBanThanhLy, chiSoGanNhat, yeuCauChuyenPhong } = bundle;
+  const { hopDong, nguoiO, phuLuc, hoaDon, bienBanThanhLy } = bundle;
 
   const pendingExtension = phuLuc.find(
     (pl) =>
@@ -153,20 +144,12 @@ async function ContractBody({ params }: { params: Params }) {
         : `Sắp hết hạn (còn ${remaining} ngày)`
       : text(hopDong.trang_thai);
 
-  const unpaidTotal = hoaDon
-    .filter((hd) => hd.trang_thai !== "Đã thanh toán" && hd.trang_thai !== "Đã hủy")
-    .reduce(
-      (sum, hd) =>
-        sum + Math.max(0, (Number(hd.tong_tien) || 0) - (Number(hd.da_thu) || 0)),
-      0,
-    );
-
   return (
     <AdminShell active="contract">
       <div className={styles.screenOnlyContent}>
         <div className={styles.backRow}>
           <Link href="/hop-dong" className={styles.backLink}>
-            <ArrowLeft size={15} /> Quay lại danh sách hợp đồng
+            Quay lại danh sách hợp đồng
           </Link>
         </div>
 
@@ -183,52 +166,8 @@ async function ContractBody({ params }: { params: Params }) {
         </div>
         <div style={{ textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {hopDong.trang_thai !== "Đã thanh lý" && (
-              <>
-                <RoomTransferDialog
-                  maHopDong={hopDong.ma_hop_dong}
-                  maPhongCu={hopDong.ma_phong || ""}
-                  tenPhongCu={hopDong.phong_ten || hopDong.ma_phong || ""}
-                  tenKhach={hopDong.khach_ho_ten || "Khách thuê"}
-                  giaThueCu={Number(hopDong.gia_thue_thoa_thuan) || 0}
-                  tienDatCocCu={Number(hopDong.tien_dat_coc) || 0}
-                  emptyRooms={emptyRooms}
-                  maYeuCau={yeuCauChuyenPhong?.ma_yeu_cau}
-                  maPhongMoiDuKien={yeuCauChuyenPhong?.ma_phong_moi}
-                  ngayHenDuKien={yeuCauChuyenPhong?.thoi_gian_hen}
-                  lyDoChuyen={yeuCauChuyenPhong?.ly_do_chuyen}
-                  isFromMobileRequest={Boolean(yeuCauChuyenPhong && !["Đã duyệt", "Từ chối", "DA_DUYET", "TU_CHOI"].includes(yeuCauChuyenPhong.trang_thai_tien_do))}
-                  triggerButtonText={
-                    yeuCauChuyenPhong && !["Đã duyệt", "Từ chối", "DA_DUYET", "TU_CHOI"].includes(yeuCauChuyenPhong.trang_thai_tien_do)
-                      ? "Duyệt yêu cầu đổi phòng"
-                      : "Đổi phòng"
-                  }
-                  triggerButtonVariant={
-                    yeuCauChuyenPhong && !["Đã duyệt", "Từ chối", "DA_DUYET", "TU_CHOI"].includes(yeuCauChuyenPhong.trang_thai_tien_do)
-                      ? "warning"
-                      : "primary"
-                  }
-                />
-                <LiquidationDialog
-                  maHopDong={hopDong.ma_hop_dong}
-                  maPhong={hopDong.ma_phong || ""}
-                  tenKhach={hopDong.khach_ho_ten || "Khách thuê"}
-                  tienDatCoc={Number(hopDong.tien_dat_coc) || 0}
-                  chiSoDienCu={chiSoGanNhat?.dien ?? 0}
-                  chiSoNuocCu={chiSoGanNhat?.nuoc ?? 0}
-                  unpaidTotal={unpaidTotal}
-                  ngayKtHopDong={hopDong.ngay_kt}
-                  maThanhLy={bienBanThanhLy?.trang_thai === "CHO_DUYET" ? bienBanThanhLy.ma_thanh_ly : undefined}
-                  ngayTraPhongDuKien={bienBanThanhLy?.trang_thai === "CHO_DUYET" ? bienBanThanhLy.ngay_tra_phong : undefined}
-                  ghiChuYeuCau={bienBanThanhLy?.trang_thai === "CHO_DUYET" ? bienBanThanhLy.ghi_chu : undefined}
-                  isPendingRequest={bienBanThanhLy?.trang_thai === "CHO_DUYET"}
-                  triggerButtonText={bienBanThanhLy?.trang_thai === "CHO_DUYET" ? "⚡ Duyệt yêu cầu trả phòng" : "Thanh lý hợp đồng & Trả phòng"}
-                  triggerButtonVariant={bienBanThanhLy?.trang_thai === "CHO_DUYET" ? "warning" : "danger"}
-                />
-              </>
-            )}
             <span
-              className={`${styles.badge} ${statusTone(hopDong.trang_thai, remaining)}`}
+              className={styles.statusPill}
             >
               {trangThaiHienThi}
             </span>
@@ -241,109 +180,13 @@ async function ContractBody({ params }: { params: Params }) {
 
       {/* ── Banner: Yêu cầu gia hạn hợp đồng đang chờ duyệt từ Mobile ── */}
       {pendingExtensionItem && (
-        <PendingExtensionsQueue requests={[pendingExtensionItem]} />
+        <PendingExtensionsQueue requests={[pendingExtensionItem]} plain />
       )}
 
-      {/* ── Banner: Yêu cầu chuyển phòng đang chờ duyệt từ Mobile ── */}
-      {yeuCauChuyenPhong && !["Đã duyệt", "Từ chối", "DA_DUYET", "TU_CHOI"].includes(yeuCauChuyenPhong.trang_thai_tien_do) && (
-        <div
-          style={{
-            background: "var(--primary-subtle)",
-            border: "1px solid var(--primary-subtle)",
-            borderRadius: 8,
-            padding: "16px 20px",
-            marginBottom: 16,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 12,
-          }}
-        >
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--primary)", fontWeight: 700, fontSize: 13.5 }}>
-              <FileCheck size={18} /> CƯ DÂN ĐÃ GỬI YÊU CẦU CHUYỂN PHÒNG (CHỜ DUYỆT)
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--text-main)", marginTop: 4, display: "flex", gap: 16, flexWrap: "wrap" }}>
-              <span>Chuyển sang: <strong>{formatRoomName(yeuCauChuyenPhong.ten_phong_moi || yeuCauChuyenPhong.ma_phong_moi)}</strong></span>
-              <span>Hẹn ngày dọn: <strong>{date(yeuCauChuyenPhong.thoi_gian_hen)}</strong></span>
-              {yeuCauChuyenPhong.ly_do_chuyen && <span>Lý do: &ldquo;{yeuCauChuyenPhong.ly_do_chuyen}&rdquo;</span>}
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-              Vui lòng kiểm tra phòng trống mới, quyết toán chênh lệch tiền cọc và phê duyệt lập phụ lục hợp đồng.
-            </div>
-          </div>
-          <RoomTransferDialog
-            maHopDong={hopDong.ma_hop_dong}
-            maPhongCu={hopDong.ma_phong || ""}
-            tenPhongCu={hopDong.phong_ten || hopDong.ma_phong || ""}
-            tenKhach={hopDong.khach_ho_ten || "Khách thuê"}
-            giaThueCu={Number(hopDong.gia_thue_thoa_thuan) || 0}
-            tienDatCocCu={Number(hopDong.tien_dat_coc) || 0}
-            emptyRooms={emptyRooms}
-            maYeuCau={yeuCauChuyenPhong.ma_yeu_cau}
-            maPhongMoiDuKien={yeuCauChuyenPhong.ma_phong_moi}
-            ngayHenDuKien={yeuCauChuyenPhong.thoi_gian_hen}
-            lyDoChuyen={yeuCauChuyenPhong.ly_do_chuyen}
-            isFromMobileRequest={true}
-            triggerButtonText="Nghiệm thu & Duyệt ngay"
-            triggerButtonVariant="warning"
-          />
-        </div>
-      )}
-
-      {/* ── Banner: Yêu cầu trả phòng đang chờ duyệt từ Mobile ── */}
-      {bienBanThanhLy && bienBanThanhLy.trang_thai === "CHO_DUYET" && (
-        <div
-          style={{
-            background: "var(--status-warning-bg)",
-            border: "1px solid var(--status-warning-border)",
-            borderRadius: 14,
-            padding: "16px 20px",
-            marginBottom: 16,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 12,
-          }}
-        >
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--status-warning-text)", fontWeight: 800, fontSize: 14 }}>
-              <FileCheck size={18} /> CƯ DÂN ĐÃ GỬI YÊU CẦU TRẢ PHÒNG & THANH LÝ (CHỜ DUYỆT)
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--status-warning-text)", marginTop: 4 }}>
-              Ngày dự kiến dọn đi: <strong>{date(bienBanThanhLy.ngay_tra_phong)}</strong>
-              {bienBanThanhLy.ghi_chu ? `    Lý do: "${bienBanThanhLy.ghi_chu}"` : ""}
-            </div>
-            <div style={{ fontSize: 12, color: "var(--status-warning-text)", marginTop: 2 }}>
-              Vui lòng gặp cư dân nghiệm thu cơ sở vật chất, chốt chỉ số điện nước cuối và hoàn tất thanh lý.
-            </div>
-          </div>
-          <LiquidationDialog
-            maHopDong={hopDong.ma_hop_dong}
-            maPhong={hopDong.ma_phong || ""}
-            tenKhach={hopDong.khach_ho_ten || "Khách thuê"}
-            tienDatCoc={Number(hopDong.tien_dat_coc) || 0}
-            chiSoDienCu={chiSoGanNhat?.dien ?? 0}
-            chiSoNuocCu={chiSoGanNhat?.nuoc ?? 0}
-            unpaidTotal={unpaidTotal}
-            ngayKtHopDong={hopDong.ngay_kt}
-            maThanhLy={bienBanThanhLy.ma_thanh_ly}
-            ngayTraPhongDuKien={bienBanThanhLy.ngay_tra_phong}
-            ghiChuYeuCau={bienBanThanhLy.ghi_chu}
-            isPendingRequest={true}
-            triggerButtonText="Nghiệm thu & Duyệt ngay"
-            triggerButtonVariant="warning"
-          />
-        </div>
-      )}
-
-      {/* ── Thẻ hiển thị Biên bản thanh lý nếu hợp đồng đã kết thúc hoặc đã duyệt ── */}
       {bienBanThanhLy && (bienBanThanhLy.trang_thai === "DA_DUYET" || hopDong.trang_thai === "Đã thanh lý") && (
         <div
           style={{
-            background: "var(--bg-subtle)",
+            background: "var(--bg-surface)",
             border: "1px solid var(--primary-subtle)",
             borderRadius: 14,
             padding: "16px 20px",
@@ -370,10 +213,10 @@ async function ContractBody({ params }: { params: Params }) {
                 fontSize: 14,
               }}
             >
-              <FileCheck size={18} /> BIÊN BẢN THANH LÝ HỢP ĐỒNG ({bienBanThanhLy.ma_thanh_ly})
+              BIÊN BẢN THANH LÝ HỢP ĐỒNG ({bienBanThanhLy.ma_thanh_ly})
               <span
                 style={{
-                  background: "var(--status-success-bg)",
+                  background: "var(--bg-surface)",
                   color: "var(--status-success-text)",
                   fontSize: 11,
                   fontWeight: 700,
@@ -474,29 +317,11 @@ async function ContractBody({ params }: { params: Params }) {
         </div>
       )}
 
-      {/* ── Banner thông báo nếu yêu cầu từng bị từ chối ── */}
-      {bienBanThanhLy && bienBanThanhLy.trang_thai === "TU_CHOI" && (
-        <div
-          style={{
-            background: "var(--status-danger-bg)",
-            border: "1px solid var(--status-danger-border)",
-            borderRadius: 14,
-            padding: "12px 18px",
-            marginBottom: 16,
-            fontSize: 12.5,
-            color: "var(--status-danger-text)",
-          }}
-        >
-          Yêu cầu trả phòng gần nhất đã bị từ chối
-          {bienBanThanhLy.ghi_chu ? `: "${bienBanThanhLy.ghi_chu}"` : "."}
-        </div>
-      )}
-
             {/* ── Trạng thái bàn giao phòng từ Mobile App ── */}
       <div
         style={{
-          background: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-bg)" : "var(--status-warning-bg)",
-          border: `1px solid ${hopDong.da_xac_nhan_ban_giao ? "var(--status-success-border)" : "var(--status-warning-border)"}`,
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border)",
           borderRadius: 12,
           padding: "12px 16px",
           marginTop: 14,
@@ -508,42 +333,18 @@ async function ContractBody({ params }: { params: Params }) {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div
-            style={{
-              background: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-bg)" : "var(--status-warning-bg)",
-              color: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-text)" : "var(--status-warning-text)",
-              width: 32,
-              height: 32,
-              borderRadius: 8,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <FileCheck size={18} />
-          </div>
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-text)" : "var(--status-warning-text)" }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-main)" }}>
               Xác nhận bàn giao phòng & Kiểm kê tài sản
             </div>
-            <div style={{ fontSize: 12, color: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-text)" : "var(--status-warning-text)" }}>
+            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
               {hopDong.da_xac_nhan_ban_giao
-                ? `✓ Đã xác nhận bàn giao phòng (${date(hopDong.ngay_xac_nhan_ban_giao)})`
-                : "⏳ Chờ khách thuê xác nhận bàn giao phòng"}
+                ? `Đã xác nhận bàn giao phòng (${date(hopDong.ngay_xac_nhan_ban_giao)})`
+                : "Chờ khách thuê xác nhận bàn giao phòng"}
             </div>
           </div>
         </div>
-        <span
-          style={{
-            fontSize: 12,
-            fontWeight: 700,
-            padding: "3px 10px",
-            borderRadius: 999,
-            background: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-bg)" : "var(--status-warning-bg)",
-            color: hopDong.da_xac_nhan_ban_giao ? "var(--status-success-text)" : "var(--status-warning-text)",
-            border: `1px solid ${hopDong.da_xac_nhan_ban_giao ? "var(--status-success-border)" : "var(--status-warning-border)"}`,
-          }}
-        >
+        <span className={styles.statusPill}>
           {hopDong.da_xac_nhan_ban_giao ? "Đã bàn giao" : "Chờ bàn giao"}
         </span>
       </div>
@@ -622,7 +423,7 @@ async function ContractBody({ params }: { params: Params }) {
       <section className={styles.section} style={{ marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 10 }}>
           <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
-            Người ở trong phòng ({nguoiO.length})
+            Người ở trong phòng
           </h2>
           <AddOccupantForm
             maHopDong={hopDong.ma_hop_dong}
@@ -660,36 +461,12 @@ async function ContractBody({ params }: { params: Params }) {
                     </td>
                     <td>{text(nguoi.cccd)}</td>
                     <td>{text(nguoi.so_dt)}</td>
-                    <td>
-                      {rep ? (
-                        <span className={styles.badgeOk}>Đại diện HĐ</span>
-                      ) : (
-                        <span className={styles.badgeInfo}>Người ở cùng</span>
-                      )}
+                    <td style={{ color: "var(--text-main)" }}>
+                      {rep ? "Đại diện HĐ" : "Người ở cùng"}
                     </td>
                     <td>{date(nguoi.ngay_vao_o)}</td>
-                    <td>
-                      {needsAccount ? (
-                        <span
-                          style={{
-                            color: "var(--status-warning-text)",
-                            background: "var(--status-warning-bg)",
-                            border: "1px solid var(--status-warning-border)",
-                            fontWeight: 700,
-                            padding: "3px 8px",
-                            borderRadius: 6,
-                            fontSize: 11.5,
-                          }}
-                        >
-                          Chờ cấp tài khoản
-                        </span>
-                      ) : living ? (
-                        <span style={{ color: "var(--status-success-text)", fontWeight: 600 }}>
-                          Đang ở
-                        </span>
-                      ) : (
-                        <span style={{ color: "var(--text-muted)" }}>Đã rời đi</span>
-                      )}
+                    <td style={{ color: "var(--text-main)" }}>
+                      {needsAccount ? "Chờ cấp tài khoản" : living ? "Đang ở" : "Đã rời đi"}
                     </td>
                     <td style={{ textAlign: "right" }}>
                       <div
@@ -727,7 +504,7 @@ async function ContractBody({ params }: { params: Params }) {
       {/* ── Phụ lục ── */}
       <section className={styles.section} style={{ marginTop: 16 }}>
         <h2 className={styles.sectionTitle}>
-          Phụ lục hợp đồng ({phuLuc.length})
+          Phụ lục hợp đồng
         </h2>
         {phuLuc.length === 0 ? (
           <p className={styles.empty}>Chưa có phụ lục nào.</p>
@@ -741,7 +518,6 @@ async function ContractBody({ params }: { params: Params }) {
                 <th>Giá thuê mới</th>
                 <th>Chênh lệch cọc</th>
                 <th>Nội dung điều chỉnh</th>
-                <th>Trạng thái</th>
               </tr>
             </thead>
             <tbody>
@@ -750,37 +526,13 @@ async function ContractBody({ params }: { params: Params }) {
                   <td style={{ fontWeight: 600 }}>
                     <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                       <span>{pl.ma_phu_luc}</span>
-                      {pl.ma_phong_moi && (
-                        <span
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 3,
-                            background: "var(--status-success-bg)",
-                            color: "var(--status-success-text)",
-                            border: "1px solid var(--status-success-border)",
-                            borderRadius: 4,
-                            padding: "1px 6px",
-                            fontSize: 11,
-                            fontWeight: 700,
-                            width: "fit-content",
-                          }}
-                        >
-                          Đổi sang phòng {pl.ma_phong_moi}
-                        </span>
-                      )}
                     </div>
                   </td>
                   <td>{date(pl.ngay_lap)}</td>
                   <td>{date(pl.ngay_gia_han_den)}</td>
-                  <td>{money(pl.gia_thue_moi)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{money(pl.gia_thue_moi)}</td>
                   <td>{money(pl.chenh_lech_tien_coc)}</td>
                   <td>{text(pl.noi_dung_dieu_chinh)}</td>
-                  <td>
-                    <span style={{ fontWeight: 600, color: pl.trang_thai === "Đã duyệt" ? "var(--status-success-text)" : "var(--text-muted)" }}>
-                      {text(pl.trang_thai)}
-                    </span>
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -791,7 +543,7 @@ async function ContractBody({ params }: { params: Params }) {
       {/* ── Hóa đơn ── */}
       <section className={styles.section} style={{ marginTop: 16 }}>
         <h2 className={styles.sectionTitle}>
-          Hóa đơn của hợp đồng ({hoaDon.length})
+          Hóa đơn của hợp đồng
         </h2>
         {hoaDon.length === 0 ? (
           <p className={styles.empty}>Chưa có hóa đơn nào.</p>
@@ -1086,7 +838,7 @@ function PrintDocument({
         className="noPrint"
         style={{ marginTop: 20, fontSize: 11, color: "var(--text-muted)" }}
       >
-        <Printer size={12} /> Bản in xem trước — dùng nút “In / Lưu PDF” để xuất
+        Bản in xem trước — dùng nút “In / Lưu PDF” để xuất
         tệp.
       </div>
     </div>

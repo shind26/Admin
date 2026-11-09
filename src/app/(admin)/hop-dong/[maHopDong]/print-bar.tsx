@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, Printer, Download, Loader2, Check, X } from "lucide-react";
+
 import { exportElementToPdf } from "@/lib/export-pdf";
 import styles from "./contract-detail.module.css";
 
@@ -71,7 +71,7 @@ export function ContractPrintBar({
           className={styles.printButton}
           onClick={() => setShowPreview((value) => !value)}
         >
-          <Eye size={14} /> {showPreview ? "Thu gọn bản in" : "Xem bản in trước"}
+          {showPreview ? "Thu gọn bản in" : "Xem bản in trước"}
         </button>
 
         <button
@@ -80,7 +80,7 @@ export function ContractPrintBar({
           onClick={handlePrint}
           title="In tài liệu hợp đồng hoặc chọn Save as PDF của trình duyệt"
         >
-          <Printer size={14} /> In hợp đồng
+          In hợp đồng
         </button>
 
         <button
@@ -92,15 +92,15 @@ export function ContractPrintBar({
         >
           {isExporting ? (
             <>
-              <Loader2 size={14} className={styles.spin} /> Đang tạo PDF...
+              Đang tạo PDF...
             </>
           ) : exportSuccess ? (
             <>
-              <Check size={14} color="var(--status-success-text)" /> Đã tải xong PDF
+              Đã tải xong PDF
             </>
           ) : (
             <>
-              <Download size={14} /> Tải PDF
+              Tải PDF
             </>
           )}
         </button>
@@ -118,7 +118,7 @@ export function ContractPrintBar({
             className={styles.printButton}
             onClick={() => setShowPreview(false)}
           >
-            <X size={14} /> Đóng bản in
+            Đóng bản in
           </button>
         </div>
         <div className={styles.previewCard}>{children}</div>

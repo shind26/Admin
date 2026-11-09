@@ -1261,7 +1261,7 @@ export async function getContracts(
 
   if (filters.status && filters.status !== "All") {
     query.params.push(contractStatus(filters.status));
-    conditions.push(`hd.trang_thai::text = $${query.params.length}`);
+    conditions.push(`(CASE hd.trang_thai::text WHEN 'Đang thuê' THEN 'Còn hạn' WHEN 'Đã kết thúc' THEN 'Đã thanh lý' ELSE hd.trang_thai::text END) = $${query.params.length}`);
   }
   if (filters.keyword?.trim()) {
     query.params.push(`%${filters.keyword.trim()}%`);
@@ -1325,7 +1325,10 @@ export async function getContracts(
   );
 
   return {
-    contracts: rows,
+    contracts: rows.map((contract) => ({
+      ...contract,
+      trang_thai: contract.trang_thai === null ? null : contractStatus(contract.trang_thai),
+    })),
     stats: statRows[0] ?? { total: 0, active: 0, expiring: 0 },
   };
 }
@@ -3057,6 +3060,7 @@ export async function getContractDetail(
 
   const hopDong = rows[0];
   if (!hopDong) return null;
+  if (hopDong.trang_thai) hopDong.trang_thai = contractStatus(hopDong.trang_thai);
 
   const [nguoiO, phuLuc, hoaDon, thanhLy, chiSo, chuyenPhong] = await Promise.all([
     getDbPool().query<ContractOccupant>(

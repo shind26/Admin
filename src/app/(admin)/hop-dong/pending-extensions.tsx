@@ -24,8 +24,10 @@ function date(str: string | null | undefined) {
 
 export function PendingExtensionsQueue({
   requests,
+  plain = false,
 }: {
   requests: PendingContractExtension[];
+  plain?: boolean;
 }) {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -57,7 +59,7 @@ export function PendingExtensionsQueue({
       {/* Header */}
       <div
         style={{
-          background: "var(--status-success-bg)",
+          background: plain ? "var(--bg-surface)" : "var(--status-success-bg)",
           borderBottom: "1px solid var(--status-success-border)",
           padding: "12px 18px",
           display: "flex",
@@ -68,7 +70,7 @@ export function PendingExtensionsQueue({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div
+          {!plain && <div
             style={{
               background: "var(--status-success-text)",
               color: "var(--bg-surface)",
@@ -81,11 +83,11 @@ export function PendingExtensionsQueue({
             }}
           >
             <CalendarCheck size={15} />
-          </div>
+          </div>}
           <h2 style={{ fontSize: 14, fontWeight: 700, color: "var(--status-success-text)", margin: 0 }}>
             Yêu cầu gia hạn hợp đồng từ Cư dân
           </h2>
-          <span
+          {!plain && <span
             style={{
               background: "var(--status-success-bg)",
               color: "var(--status-success-text)",
@@ -97,7 +99,7 @@ export function PendingExtensionsQueue({
             }}
           >
             {requests.length} yêu cầu chờ duyệt
-          </span>
+          </span>}
         </div>
         <span style={{ fontSize: 12, color: "var(--status-success-text)" }}>
           Cư dân gửi từ Mobile App — BQL xem xét và duyệt gia hạn
@@ -134,7 +136,7 @@ export function PendingExtensionsQueue({
               border: "1px solid var(--border)",
               borderRadius: 8,
               padding: "12px 16px",
-              background: "var(--bg-subtle)",
+              background: plain ? "var(--bg-surface)" : "var(--bg-subtle)",
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
@@ -162,7 +164,7 @@ export function PendingExtensionsQueue({
                     textDecoration: "none",
                   }}
                 >
-                  <FileText size={12} /> HĐ: {r.ma_hop_dong}
+                  {!plain && <FileText size={12} />} HĐ: {r.ma_hop_dong}
                 </Link>
               </div>
 
@@ -214,7 +216,7 @@ export function PendingExtensionsQueue({
                       cursor: "pointer",
                     }}
                   >
-                    {rejectPending ? <Loader2 size={13} className="animate-spin" /> : "Xác nhận từ chối"}
+                    {rejectPending ? plain ? "Đang xử lý..." : <Loader2 size={13} className="animate-spin" /> : "Xác nhận từ chối"}
                   </button>
                   <button
                     type="button"
@@ -255,10 +257,10 @@ export function PendingExtensionsQueue({
                       }}
                     >
                       {approvePending ? (
-                        <Loader2 size={14} className="animate-spin" />
+                        plain ? "Đang xử lý..." : <Loader2 size={14} className="animate-spin" />
                       ) : (
                         <>
-                          <CheckCircle2 size={14} /> Duyệt gia hạn
+                          {!plain && <CheckCircle2 size={14} />} Duyệt gia hạn
                         </>
                       )}
                     </button>
@@ -284,7 +286,7 @@ export function PendingExtensionsQueue({
                       gap: 4,
                     }}
                   >
-                    <XCircle size={13} /> Từ chối
+                    {!plain && <XCircle size={13} />} Từ chối
                   </button>
                 </>
               )}

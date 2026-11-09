@@ -3,11 +3,12 @@
 import { useState, useActionState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FileCheck, UserX, X, AlertTriangle, LoaderCircle, Copy, Check, Unlock } from "lucide-react";
+import { UserX, X, AlertTriangle, LoaderCircle, Unlock } from "lucide-react";
 import type { PaidReservationRow } from "@/lib/queries";
 import { convertReservationToContract, cancelReservation, type ReservationFormState } from "@/app/(admin)/phong/actions";
 import type { ContractFormState } from "./actions";
 import styles from "@/components/business.module.css";
+import dialogStyles from "./room-transfer-dialog.module.css";
 
 const initialContractState: ContractFormState = { error: null, success: null };
 const initialResState: ReservationFormState = { error: null, success: null };
@@ -116,20 +117,6 @@ export function PendingReservationsQueue({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div
-              style={{
-                background: "var(--primary)",
-                color: "var(--bg-surface)",
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <FileCheck size={18} />
-            </div>
             <div>
               <h2 style={{ fontSize: 15, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
                 Khách đặt cọc giữ chỗ chờ lập hợp đồng
@@ -232,7 +219,7 @@ export function PendingReservationsQueue({
                             whiteSpace: "nowrap",
                           }}
                         >
-                          <FileCheck size={13} /> Tạo hợp đồng
+                          Tạo hợp đồng
                         </button>
                         <button
                           type="button"
@@ -264,310 +251,69 @@ export function PendingReservationsQueue({
         </div>
       </section>
 
-      {/* ── MODAL: TẠO HỢP ĐỒNG TỪ CỌC GIỮ CHỖ ── */}
+      {/* Lập hợp đồng từ cọc giữ chỗ */}
       {selectedRes && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1000,
-            background: "rgba(15, 23, 42, 0.6)",
-            backdropFilter: "blur(4px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 16,
-            overflowY: "auto",
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !contractPending) setSelectedRes(null);
-          }}
-        >
-          <div
-            style={{
-              background: "var(--bg-surface)",
-              borderRadius: 16,
-              maxWidth: 620,
-              width: "100%",
-              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-              border: "1px solid var(--border)",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                padding: "16px 20px",
-                borderBottom: "1px solid var(--primary-subtle)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                background: "var(--bg-subtle)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div
-                  style={{
-                    background: "var(--primary)",
-                    color: "var(--bg-surface)",
-                    width: 34,
-                    height: 34,
-                    borderRadius: 8,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <FileCheck size={18} />
-                </div>
-                <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-main)", margin: 0 }}>
-                    Lập hợp đồng thuê phòng
-                  </h2>
-                  <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "2px 0 0", display: "flex", gap: 14, flexWrap: "wrap" }}>
-                    <span>{selectedRes.ten_phong?.toLowerCase().startsWith("phòng") ? selectedRes.ten_phong : `Phòng ${selectedRes.ten_phong || selectedRes.ma_phong}`}</span>
-                    <span>Khách thuê: {selectedRes.ho_ten_khach}</span>
-                  </p>
-                </div>
+        <div className={dialogStyles.backdrop} onClick={(event) => {
+          if (event.target === event.currentTarget && !contractPending) setSelectedRes(null);
+        }}>
+          <section className={dialogStyles.panel} style={{ maxWidth: 640 }} role="dialog" aria-modal="true" aria-labelledby="reservation-contract-title">
+            <header className={dialogStyles.header}>
+              <div>
+                <h2 id="reservation-contract-title">Lập hợp đồng thuê phòng</h2>
+                <p>{selectedRes.ten_phong?.toLowerCase().startsWith("phòng") ? selectedRes.ten_phong : `Phòng ${selectedRes.ten_phong || selectedRes.ma_phong}`}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedRes(null)}
-                disabled={contractPending}
-                style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-muted)" }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <form
-              action={async (formData) => {
-                await contractAction(formData);
-                router.refresh();
-              }}
-              style={{ padding: 20 }}
-            >
+              <button type="button" className={styles.linkButton} style={{ padding: "7px 14px", fontSize: 13 }} onClick={() => setSelectedRes(null)} disabled={contractPending}>Đóng</button>
+            </header>
+            <form action={async (formData) => { await contractAction(formData); router.refresh(); }} className={dialogStyles.form} style={{ padding: 20 }}>
               <input type="hidden" name="maGiuCho" value={selectedRes.ma_giu_cho} />
               <input type="hidden" name="maPhong" value={selectedRes.ma_phong} />
-
-              {contractState.error && (
-                <div style={{ background: "var(--status-danger-bg)", border: "1px solid var(--status-danger-border)", color: "var(--status-danger-text)", padding: "10px", borderRadius: 8, fontSize: 13, marginBottom: 12 }}>
-                  <AlertTriangle size={16} /> {contractState.error}
+              {contractState.error && <p className={dialogStyles.error} role="alert">{contractState.error}</p>}
+              <div className={dialogStyles.grid} style={{ fontSize: 13, gap: "10px 16px", lineHeight: 1.6 }}>
+                <div>Khách đại diện: <strong>{selectedRes.ho_ten_khach}</strong></div>
+                <div>Số điện thoại: <strong>{selectedRes.so_dt}</strong></div>
+                <div>Số người ở: <strong>{selectedRes.so_nguoi_o || 1} người</strong></div>
+                <div>Ngày hẹn: <strong>{date(selectedRes.ngay_du_kien_o || selectedRes.ngay_het_han)}</strong></div>
+              </div>
+              <dl className={dialogStyles.summary}>
+                <div><dt>Tổng tiền cọc quy định</dt><dd>{money(selectedTongCoc)}</dd></div>
+                <div><dt>Đã thanh toán cọc giữ chỗ</dt><dd>{money(selectedCocGiu)}</dd></div>
+                <div className={dialogStyles.total}><dt>Cần đóng thêm khi nhận phòng</dt><dd>{money(selectedCocConLai)}</dd></div>
+              </dl>
+              <div className={dialogStyles.grid}>
+                <div className={styles.formField}>
+                  <label htmlFor="reservation-contract-rent">Giá thuê thỏa thuận (đ/tháng)</label>
+                  <input id="reservation-contract-rent" type="number" name="giaThueThoaThuan" defaultValue={selectedRes.gia_thue ? Number(selectedRes.gia_thue) : 0} required />
                 </div>
-              )}
-
-              {/* Thông tin kế thừa từ mobile */}
-              <div
-                style={{
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 10,
-                  padding: 12,
-                  marginBottom: 14,
-                  fontSize: 12.5,
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: 8,
-                }}
-              >
-                <div>
-                  Khách đại diện: <strong>{selectedRes.ho_ten_khach}</strong>
+                <div className={styles.formField}>
+                  <label htmlFor="reservation-contract-deposit">Tổng tiền cọc hợp đồng (đ)</label>
+                  <input id="reservation-contract-deposit" type="number" name="tienDatCoc" defaultValue={selectedTongCoc} required />
                 </div>
-                <div>
-                  Số điện thoại: <strong>{selectedRes.so_dt}</strong>
+                <div className={styles.formField}>
+                  <label htmlFor="reservation-contract-start">Ngày bắt đầu ở</label>
+                  <input id="reservation-contract-start" type="date" name="ngayBd" value={ngayBd} onChange={(event) => setNgayBd(event.target.value)} required />
                 </div>
-                <div>
-                  Số người đăng ký ở: <strong>{selectedRes.so_nguoi_o || 1} người</strong>
-                </div>
-                <div>
-                  Ngày hẹn vào ở: <strong>{date(selectedRes.ngay_du_kien_o || selectedRes.ngay_het_han)}</strong>
+                <div className={styles.formField}>
+                  <label htmlFor="reservation-contract-end">Ngày kết thúc hợp đồng</label>
+                  <input id="reservation-contract-end" type="date" name="ngayKt" value={ngayKt} onChange={(event) => setNgayKt(event.target.value)} required />
                 </div>
               </div>
-
-              {/* Bảng đối trừ cọc tự động */}
-              <div
-                style={{
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--primary-subtle)",
-                  borderRadius: 10,
-                  padding: 12,
-                  marginBottom: 14,
-                  fontSize: 12.5,
-                  color: "var(--text-muted)",
-                }}
-              >
-                <div style={{ fontWeight: 700, color: "var(--text-main)", marginBottom: 6 }}>
-                  Đối trừ tiền đặt cọc
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                  <span>Tổng tiền cọc quy định:</span>
-                  <strong>{money(selectedTongCoc)}</strong>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", color: "var(--status-success-text)", marginBottom: 4 }}>
-                  <span>Đã thanh toán (Cọc giữ chỗ):</span>
-                  <strong>- {money(selectedCocGiu)}</strong>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    borderTop: "1px dashed var(--border-strong)",
-                    paddingTop: 6,
-                    fontSize: 13.5,
-                    color: "var(--text-main)",
-                    fontWeight: 700,
-                  }}
-                >
-                  <span>Khách cần đóng thêm khi nhận phòng:</span>
-                  <span style={{ color: "var(--primary)" }}>{money(selectedCocConLai)}</span>
-                </div>
-              </div>
-
-              {/* Điều khoản hợp đồng */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                    Giá thuê thỏa thuận (đ/tháng)
-                  </label>
-                  <input
-                    type="number"
-                    name="giaThueThoaThuan"
-                    defaultValue={selectedRes.gia_thue ? Number(selectedRes.gia_thue) : 0}
-                    required
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "1px solid var(--border)", fontWeight: 700 }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                    Tổng tiền cọc hợp đồng (VNĐ)
-                  </label>
-                  <input
-                    type="number"
-                    name="tienDatCoc"
-                    defaultValue={selectedTongCoc}
-                    required
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "1px solid var(--border)", fontWeight: 700 }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                    Ngày bắt đầu ở (Tự động điền ngày hẹn)
-                  </label>
-                  <input
-                    type="date"
-                    name="ngayBd"
-                    value={ngayBd}
-                    onChange={(e) => setNgayBd(e.target.value)}
-                    required
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "1px solid var(--border)" }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-                    Ngày kết thúc hợp đồng
-                  </label>
-                  <input
-                    type="date"
-                    name="ngayKt"
-                    value={ngayKt}
-                    onChange={(e) => setNgayKt(e.target.value)}
-                    required
-                    style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "1px solid var(--border)" }}
-                  />
-                </div>
-              </div>
-
-              {/* Hộp tài khoản cấp cho cư dân */}
               {contractState.tempPassword && contractState.username && (
-                <div
-                  style={{
-                    background: "var(--bg-subtle)",
-                    border: "1px solid var(--primary-subtle)",
-                    borderRadius: 10,
-                    padding: 14,
-                    marginBottom: 16,
-                  }}
-                >
-                  <div style={{ fontWeight: 700, color: "var(--primary)", fontSize: 13, marginBottom: 6 }}>
-                    ✓ Đã lập hợp đồng &amp; cấp tài khoản ứng dụng cư dân:
-                  </div>
-                  <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
-                    <span>
-                      SĐT: <strong>{contractState.username}</strong>
-                    </span>
-                    <span>
-                      Mật khẩu mặc định:{" "}
-                      <strong style={{ color: "var(--status-danger-text)", letterSpacing: 1 }}>{contractState.tempPassword}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyCredentials}
-                      style={{
-                        background: "var(--primary)",
-                        color: "var(--bg-surface)",
-                        border: "none",
-                        borderRadius: 6,
-                        padding: "5px 12px",
-                        fontSize: 12,
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                      }}
-                    >
-                      {copied ? <Check size={14} /> : <Copy size={14} />}
-                      {copied ? "Đã sao chép!" : "Sao chép SMS/Zalo"}
-                    </button>
-                    {contractState.maHopDong && (
-                      <Link
-                        href={`/hop-dong/${contractState.maHopDong}`}
-                        style={{ fontSize: 12, color: "var(--primary)", fontWeight: 700 }}
-                      >
-                        Xem chi tiết HĐ →
-                      </Link>
-                    )}
+                <div className={dialogStyles.summary}>
+                  <strong>Đã lập hợp đồng và cấp tài khoản cư dân</strong>
+                  <p>SĐT: <strong>{contractState.username}</strong> · Mật khẩu mặc định: <strong>{contractState.tempPassword}</strong></p>
+                  <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", margin: 0 }}>
+                    <button type="button" onClick={handleCopyCredentials} className={styles.linkButton}>{copied ? "Đã sao chép" : "Sao chép SMS/Zalo"}</button>
+                    {contractState.maHopDong && <Link href={`/hop-dong/${contractState.maHopDong}`} style={{ color: "var(--primary)" }}>Xem chi tiết hợp đồng</Link>}
                   </div>
                 </div>
               )}
-
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedRes(null)}
-                  disabled={contractPending}
-                  style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "var(--bg-surface)", cursor: "pointer", color: "var(--text-muted)" }}
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={contractPending}
-                  style={{
-                    padding: "8px 18px",
-                    borderRadius: 8,
-                    border: "none",
-                    background: "var(--primary)",
-                    color: "var(--bg-surface)",
-                    fontWeight: 600,
-                    cursor: contractPending ? "not-allowed" : "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  {contractPending ? <LoaderCircle size={16} className="animate-spin" /> : <FileCheck size={16} />}
-                  Xác nhận tạo hợp đồng
-                </button>
-              </div>
+              <footer className={dialogStyles.actions}>
+                <button type="submit" className={styles.primaryButton} disabled={contractPending}>{contractPending ? "Đang xử lý..." : "Xác nhận tạo hợp đồng"}</button>
+              </footer>
             </form>
-          </div>
+          </section>
         </div>
       )}
-
       {/* ── MODAL: HỦY GIỮ CHỖ / XỬ LÝ KHÁCH BỎ CỌC ── */}
       {cancelRes && (
         <div

@@ -7,10 +7,7 @@ import {
   Copy,
   Check,
   ShieldCheck,
-  UserPlus,
-  Trash2,
   ExternalLink,
-  KeyRound,
 } from "lucide-react";
 import {
   createContract,
@@ -688,7 +685,7 @@ export function AddOccupantForm({
           gap: 6,
         }}
       >
-        <UserPlus size={14} /> Thêm người ở cùng
+        Thêm người ở cùng
       </button>
 
       {open && (
@@ -719,7 +716,7 @@ export function AddOccupantForm({
                 cursor: "pointer",
               }}
             >
-              ✨ Nhập bạn mới (Họ tên + SĐT)
+              Nhập bạn mới (Họ tên + SĐT)
             </button>
             <button
               type="button"
@@ -736,7 +733,7 @@ export function AddOccupantForm({
                 cursor: "pointer",
               }}
             >
-              👥 Chọn từ danh sách khách ({tenants.length})
+              Chọn từ danh sách khách ({tenants.length})
             </button>
           </div>
 
@@ -935,11 +932,7 @@ export function ProvisionOccupantButton({
         }}
         title="Cấp tài khoản cho khách"
       >
-        {isPending ? (
-          <LoaderCircle size={13} className={styles.spinner} />
-        ) : (
-          <KeyRound size={13} />
-        )}
+
         {isPending ? "Đang cấp..." : "Cấp tài khoản"}
       </button>
 
@@ -1007,9 +1000,6 @@ export function ProvisionOccupantButton({
                     color: "var(--status-success-text)",
                   }}
                 >
-                  <div style={{ background: "var(--status-success-bg)", padding: 8, borderRadius: 10 }}>
-                    <Check size={20} />
-                  </div>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
                     Cấp tài khoản thành công!
                   </h3>
@@ -1064,7 +1054,7 @@ export function ProvisionOccupantButton({
                       gap: 5,
                     }}
                   >
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
+
                     {copied ? "Đã sao chép!" : "Sao chép gửi khách"}
                   </button>
                   <button
@@ -1126,7 +1116,7 @@ export function RemoveOccupantButton({
       }}
       title="Đánh dấu đã rời đi"
     >
-      <Trash2 size={14} />
+      Xóa
     </button>
   );
 }
