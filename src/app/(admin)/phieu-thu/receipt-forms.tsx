@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import {
   createReceipt,
@@ -41,7 +42,7 @@ export function ReceiptForm({
   presetInvoiceId?: string;
 }) {
   const mode = "create";
-  const [state, formAction, pending] = useActionState(createReceipt, initialState);
+  const [state, formAction, pending] = useSafeActionState(createReceipt, initialState);
 
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(
     presetInvoiceId ?? ""
@@ -193,7 +194,7 @@ export function ReceiptForm({
 }
 
 export function DeleteReceiptButton({ maPhieuThu }: { maPhieuThu: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteReceipt,
     initialState,
   );
@@ -218,7 +219,7 @@ export function DeleteReceiptButton({ maPhieuThu }: { maPhieuThu: string }) {
 }
 
 export function QuickApproveReceiptButton({ maPhieuThu }: { maPhieuThu: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     quickApproveReceipt,
     initialState,
   );
@@ -250,7 +251,7 @@ export function QuickApproveReceiptButton({ maPhieuThu }: { maPhieuThu: string }
 }
 
 export function QuickRejectReceiptButton({ maPhieuThu }: { maPhieuThu: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     quickRejectReceipt,
     initialState,
   );

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { useRouter } from "next/navigation";
+import { ACTION_CONNECTION_ERROR } from "@/components/use-safe-action-state";
 import { LoaderCircle, Check, X, Zap, Droplets, AlertTriangle, FileText } from "lucide-react";
 import { createMeterReading, deleteMeterReading, updateMeterReading, approveMeterReading, rejectMeterReading, remindTenantToSubmitMeter, type MeterFormState } from "./actions";
 import type { ContractOption, MeterProgressData, MeterRow } from "@/lib/queries";
@@ -356,7 +358,7 @@ export function ClosingProgressCard({
           )}
         </div>
 
-        
+
       </div>
 
       {/* Modal phòng chưa nộp */}
@@ -514,15 +516,24 @@ export function ClosingProgressCard({
 export function QuickApproveButton({ maKy }: { maKy: string }) {
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleApprove = async () => {
     setIsPending(true);
-    await approveMeterReading(maKy);
-    setIsPending(false);
-    router.refresh();
+    setError(null);
+    try {
+      const result = await approveMeterReading(maKy);
+      if (result.error) setError(result.error);
+      else router.refresh();
+    } catch {
+      setError(ACTION_CONNECTION_ERROR);
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
+    <span style={{ display: "inline-flex", flexDirection: "column", gap: 6 }}>
     <button
       type="button"
       onClick={handleApprove}
@@ -550,6 +561,8 @@ export function QuickApproveButton({ maKy }: { maKy: string }) {
       )}
       Duyệt
     </button>
+    {error && <span role="alert" className={styles.rowError}>{error}</span>}
+    </span>
   );
 }
 
@@ -557,16 +570,25 @@ export function QuickApproveButton({ maKy }: { maKy: string }) {
 export function QuickRejectButton({ maKy }: { maKy: string }) {
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleReject = async () => {
-    if (!window.confirm(`Bạn có chắc muốn từ chối kỳ ghi chỉ số ${maKy}?`)) return;
+    if (!window.confirm("Bạn có chắc muốn từ chối chỉ số này?")) return;
     setIsPending(true);
-    await rejectMeterReading(maKy);
-    setIsPending(false);
-    router.refresh();
+    setError(null);
+    try {
+      const result = await rejectMeterReading(maKy);
+      if (result.error) setError(result.error);
+      else router.refresh();
+    } catch {
+      setError(ACTION_CONNECTION_ERROR);
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
+    <span style={{ display: "inline-flex", flexDirection: "column", gap: 6 }}>
     <button
       type="button"
       onClick={handleReject}
@@ -593,6 +615,8 @@ export function QuickRejectButton({ maKy }: { maKy: string }) {
       )}
       Từ chối
     </button>
+    {error && <span role="alert" className={styles.rowError}>{error}</span>}
+    </span>
   );
 }
 
@@ -855,7 +879,7 @@ export function MeterEditorToggle({ reading }: { reading: MeterRow; contracts: C
   const [chiSoNuocMoi, setChiSoNuocMoi] = useState(reading.chi_so_nuoc_moi ?? "");
   const [trangThai, setTrangThai] = useState(reading.trang_thai_duyet ?? "Chờ duyệt");
   const [ngayGhiNhan, setNgayGhiNhan] = useState(reading.ngay_ghi_nhan?.slice(0, 10) ?? today());
-  const [state, formAction, pending] = useActionState(updateMeterReading, initialState);
+  const [state, formAction, pending] = useSafeActionState(updateMeterReading, initialState);
   const isFinalized = reading.trang_thai_duyet === "Đã duyệt" || reading.trang_thai_duyet === "Từ chối";
   const dienCu = Number(reading.chi_so_dien_cu) || 0;
   const nuocCu = Number(reading.chi_so_nuoc_cu) || 0;
@@ -969,7 +993,7 @@ export function MeterEditorToggle({ reading }: { reading: MeterRow; contracts: C
 }
 
 export function DeleteMeterButton({ maKy }: { maKy: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteMeterReading,
     initialState,
   );
@@ -1003,7 +1027,7 @@ export function CreateMeterModal({ contracts }: { contracts: ContractOption[] })
   const [dienMoi, setDienMoi] = useState("");
   const [nuocMoi, setNuocMoi] = useState("");
   const [ngayGhiNhan, setNgayGhiNhan] = useState(today());
-  const [state, formAction, pending] = useActionState(async (previous: MeterFormState, formData: FormData) => {
+  const [state, formAction, pending] = useSafeActionState(async (previous: MeterFormState, formData: FormData) => {
     const result = await createMeterReading(previous, formData);
     if (result.success) {
       setOpen(false);

@@ -37,6 +37,7 @@ export function ReceiptDetailTrigger({
   const [open, setOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const { day, month, year } = parseDateComponents(receipt.ngay_thu);
   const moneyInWords = readVietnameseCurrency(receipt.so_tien_thu);
 
@@ -47,6 +48,8 @@ export function ReceiptDetailTrigger({
   const handleDownloadPdf = async () => {
     try {
       setIsExporting(true);
+      setExportError(null);
+      setExportSuccess(false);
       await exportElementToPdf(
         `receipt-print-${receipt.ma_phieu_thu}`,
         `PhieuThu_${receipt.ma_phieu_thu}`,
@@ -55,8 +58,8 @@ export function ReceiptDetailTrigger({
       setTimeout(() => setExportSuccess(false), 3000);
     } catch (err) {
       console.error("Lỗi xuất PDF phiếu thu:", err);
-      alert(
-        "Không thể tạo file PDF. Vui lòng bấm 'In phiếu thu' và chọn 'Save as PDF'.",
+      setExportError(
+        "Chưa thể tải tệp PDF. Vui lòng bấm 'In phiếu thu' và chọn 'Lưu dưới dạng PDF'.",
       );
     } finally {
       setIsExporting(false);
@@ -171,6 +174,7 @@ export function ReceiptDetailTrigger({
             </div>
 
             <div className={styles.modalBody}>
+              {exportError && <p role="alert" className="noPrint" style={{ color: "var(--status-danger-text)", margin: "12px 0", lineHeight: 1.6 }}>{exportError}</p>}
               {/* Printable Receipt Paper */}
               <div
                 className={styles.receiptPaper}

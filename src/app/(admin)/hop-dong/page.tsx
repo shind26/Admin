@@ -11,6 +11,7 @@ import {
   getPendingLiquidationRequests,
   getPendingRoomTransferRequests,
   getPendingContractExtensions,
+  getLiquidationRates,
 } from "@/lib/queries";
 import { ScopeQuery } from "@/lib/scope";
 import {
@@ -54,7 +55,7 @@ async function ContractsContent({
   const status = params.status || "All";
   const keyword = params.keyword || "";
 
-  const [{ contracts, stats }, rooms, tenants, pendingReservations, pendingLiquidations, pendingTransfers, pendingExtensions] =
+  const [{ contracts, stats }, rooms, tenants, pendingReservations, pendingLiquidations, pendingTransfers, pendingExtensions, liquidationRates] =
     await Promise.all([
       getContracts({ status, keyword }, scopeQuery),
       getRoomOptions(scopeQuery),
@@ -63,6 +64,7 @@ async function ContractsContent({
       getPendingLiquidationRequests(scopeQuery),
       getPendingRoomTransferRequests(scopeQuery),
       getPendingContractExtensions(scopeQuery),
+      getLiquidationRates(),
     ]);
 
   const emptyRooms = rooms.filter(
@@ -87,7 +89,7 @@ async function ContractsContent({
       <PendingTransfersQueue requests={pendingTransfers} emptyRooms={emptyRooms} />
 
       {/* Hàng đợi các yêu cầu trả phòng / thanh lý hợp đồng từ Mobile App chờ duyệt */}
-      <PendingLiquidationQueue requests={pendingLiquidations} />
+      <PendingLiquidationQueue requests={pendingLiquidations} rates={liquidationRates} />
 
       <section className={styles.miniStats}>
         <div className={styles.miniCard}>

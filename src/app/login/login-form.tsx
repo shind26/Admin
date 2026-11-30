@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { login, type LoginState } from "./actions";
 import styles from "./login.module.css";
@@ -8,7 +9,7 @@ import styles from "./login.module.css";
 const initialState: LoginState = { error: null };
 
 export function LoginForm() {
-  const [state, formAction, pending] = useActionState(login, initialState);
+  const [state, formAction, pending] = useSafeActionState(login, initialState);
   const [showPassword, setShowPassword] = useState(false);
 
   return (

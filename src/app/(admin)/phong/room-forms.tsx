@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle, Plus, X } from "lucide-react";
 import {
   createRoom,
@@ -69,7 +70,7 @@ export function RoomForm({
   const [selectedType, setSelectedType] = useState(defaultRoomType);
   const [noiThatVal, setNoiThatVal] = useState(room?.noiThat ?? "");
 
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     async (previous: RoomFormState, data: FormData) => {
       const result = await action(previous, data);
       if (result.success && mode === "create") {
@@ -582,7 +583,7 @@ export function DeleteRoomButton({
   maPhong: string;
   tenPhong: string;
 }) {
-  const [state, formAction, pending] = useActionState(deleteRoom, initialState);
+  const [state, formAction, pending] = useSafeActionState(deleteRoom, initialState);
 
   return (
     <form

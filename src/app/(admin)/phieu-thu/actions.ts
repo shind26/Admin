@@ -1,5 +1,7 @@
 "use server";
 
+import { actionError, ACTION_UNAVAILABLE } from "@/lib/action-errors";
+
 import type { PoolClient } from "pg";
 import { revalidatePath } from "next/cache";
 import { getDbPool } from "@/lib/db";
@@ -105,52 +107,68 @@ async function transaction(operation: (client: PoolClient, scope: AccessScope) =
 }
 
 export async function createReceipt(_previous: ReceiptFormState, form: FormData): Promise<ReceiptFormState> {
-  return transaction(async (client, scope) => {
-    const { amount, method, status } = payment(form);
-    const invoice = await lockInvoice(client, text(form,"maHoaDon"), scope);
-    await checkBalance(client, invoice, amount, status);
-    const id = "PT" + crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
-    await client.query(
-      `INSERT INTO public.phieu_thu (ma_phieu_thu,ma_hoa_don,so_tien_thu,ngay_thu,hinh_thuc,ma_tra_cuu,trang_thai) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [id, invoice.ma_hoa_don, amount, text(form,"ngayThu") || new Date().toISOString(), method, text(form,"maTraCuu") || id, status],
-    );
-    await refreshInvoice(client, invoice);
-    if (PAID.includes(status)) await notifyPayment(client, invoice.ma_hoa_don, id, amount, method);
-    return "Ghi nhận phiếu thu thành công.";
-  });
+  try {
+    return await transaction(async (client, scope) => {
+      const { amount, method, status } = payment(form);
+      const invoice = await lockInvoice(client, text(form,"maHoaDon"), scope);
+      await checkBalance(client, invoice, amount, status);
+      const id = "PT" + crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+      await client.query(
+        `INSERT INTO public.phieu_thu (ma_phieu_thu,ma_hoa_don,so_tien_thu,ngay_thu,hinh_thuc,ma_tra_cuu,trang_thai) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [id, invoice.ma_hoa_don, amount, text(form,"ngayThu") || new Date().toISOString(), method, text(form,"maTraCuu") || id, status],
+      );
+      await refreshInvoice(client, invoice);
+      if (PAID.includes(status)) await notifyPayment(client, invoice.ma_hoa_don, id, amount, method);
+      return "Ghi nhận phiếu thu thành công.";
+    });
+  } catch (error) {
+    return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
+  }
 }
 
 export async function quickApproveReceipt(_previous: ReceiptFormState, form: FormData): Promise<ReceiptFormState> {
-  return transaction(async (client, scope) => {
-    const receipt = await lockReceipt(client, text(form,"maPhieuThu"), scope);
-    if (PAID.includes(receipt.trang_thai)) return "Phiếu thu đã được xác nhận trước đó.";
-    if (receipt.trang_thai !== "Chờ xác nhận") throw new ReceiptInputError("Chỉ được duyệt phiếu đang chờ xác nhận.");
-    const invoice = await lockInvoice(client, receipt.ma_hoa_don, scope);
-    await checkBalance(client, invoice, Number(receipt.so_tien_thu), "Đã xác nhận", receipt.ma_phieu_thu);
-    await client.query("UPDATE public.phieu_thu SET trang_thai='Đã xác nhận' WHERE ma_phieu_thu=$1", [receipt.ma_phieu_thu]);
-    await refreshInvoice(client, invoice);
-    await notifyPayment(client, invoice.ma_hoa_don, receipt.ma_phieu_thu, Number(receipt.so_tien_thu), receipt.hinh_thuc);
-    return "Đã duyệt xác nhận phiếu thu.";
-  });
+  try {
+    return await transaction(async (client, scope) => {
+      const receipt = await lockReceipt(client, text(form,"maPhieuThu"), scope);
+      if (PAID.includes(receipt.trang_thai)) return "Phiếu thu đã được xác nhận trước đó.";
+      if (receipt.trang_thai !== "Chờ xác nhận") throw new ReceiptInputError("Chỉ được duyệt phiếu đang chờ xác nhận.");
+      const invoice = await lockInvoice(client, receipt.ma_hoa_don, scope);
+      await checkBalance(client, invoice, Number(receipt.so_tien_thu), "Đã xác nhận", receipt.ma_phieu_thu);
+      await client.query("UPDATE public.phieu_thu SET trang_thai='Đã xác nhận' WHERE ma_phieu_thu=$1", [receipt.ma_phieu_thu]);
+      await refreshInvoice(client, invoice);
+      await notifyPayment(client, invoice.ma_hoa_don, receipt.ma_phieu_thu, Number(receipt.so_tien_thu), receipt.hinh_thuc);
+      return "Đã duyệt xác nhận phiếu thu.";
+    });
+  } catch (error) {
+    return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
+  }
 }
 
 export async function quickRejectReceipt(_previous: ReceiptFormState, form: FormData): Promise<ReceiptFormState> {
-  return transaction(async (client, scope) => {
-    const receipt = await lockReceipt(client, text(form,"maPhieuThu"), scope);
-    if (receipt.trang_thai !== "Chờ xác nhận") throw new ReceiptInputError("Chỉ được từ chối phiếu đang chờ xác nhận.");
-    const invoice = await lockInvoice(client, receipt.ma_hoa_don, scope);
-    await client.query("UPDATE public.phieu_thu SET trang_thai='Đã hủy' WHERE ma_phieu_thu=$1", [receipt.ma_phieu_thu]);
-    await refreshInvoice(client, invoice);
-    return "Đã từ chối phiếu thu.";
-  });
+  try {
+    return await transaction(async (client, scope) => {
+      const receipt = await lockReceipt(client, text(form,"maPhieuThu"), scope);
+      if (receipt.trang_thai !== "Chờ xác nhận") throw new ReceiptInputError("Chỉ được từ chối phiếu đang chờ xác nhận.");
+      const invoice = await lockInvoice(client, receipt.ma_hoa_don, scope);
+      await client.query("UPDATE public.phieu_thu SET trang_thai='Đã hủy' WHERE ma_phieu_thu=$1", [receipt.ma_phieu_thu]);
+      await refreshInvoice(client, invoice);
+      return "Đã từ chối phiếu thu.";
+    });
+  } catch (error) {
+    return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
+  }
 }
 
 export async function deleteReceipt(_previous: ReceiptFormState, form: FormData): Promise<ReceiptFormState> {
-  return transaction(async (client, scope) => {
-    const receipt = await lockReceipt(client, text(form,"maPhieuThu"), scope);
-    const invoice = await lockInvoice(client, receipt.ma_hoa_don, scope);
-    await client.query("DELETE FROM public.phieu_thu WHERE ma_phieu_thu=$1", [receipt.ma_phieu_thu]);
-    await refreshInvoice(client, invoice);
-    return "Đã xóa phiếu thu.";
-  });
+  try {
+    return await transaction(async (client, scope) => {
+      const receipt = await lockReceipt(client, text(form,"maPhieuThu"), scope);
+      const invoice = await lockInvoice(client, receipt.ma_hoa_don, scope);
+      await client.query("DELETE FROM public.phieu_thu WHERE ma_phieu_thu=$1", [receipt.ma_phieu_thu]);
+      await refreshInvoice(client, invoice);
+      return "Đã xóa phiếu thu.";
+    });
+  } catch (error) {
+    return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
+  }
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { BookmarkCheck, Lock, Unlock, AlertTriangle, FileCheck, CheckCircle2, LoaderCircle, X, Copy, Check, UserX, Smartphone } from "lucide-react";
@@ -61,7 +62,7 @@ export function RoomReservationManager({
   const [openManualReserveModal, setOpenManualReserveModal] = useState(false);
 
   // Convert reservation to contract states
-  const [contractState, contractAction, contractPending] = useActionState(
+  const [contractState, contractAction, contractPending] = useSafeActionState(
     convertReservationToContract,
     initialContractState,
   );
@@ -94,15 +95,15 @@ export function RoomReservationManager({
   };
 
   // Cancel reservation states
-  const [cancelState, cancelAction, cancelPending] = useActionState(
+  const [cancelState, cancelAction, cancelPending] = useSafeActionState(
     cancelReservation,
     initialResState,
   );
   const [xuLyTienCoc, setXuLyTienCoc] = useState<"TichThu" | "HoanLai">("TichThu");
-  const [soTienHoanLai, setSoTienHoanLai] = useState<number>(0);
+  const [soTienHoanLai, setSoTienHoanLai] = useState("");
 
   // Manual reserve state (dự phòng tại quầy)
-  const [resState, resAction, resPending] = useActionState(reserveRoom, initialResState);
+  const [resState, resAction, resPending] = useSafeActionState(reserveRoom, initialResState);
   const [tenantMode] = useState<"new" | "existing">("new");
   const [soTienTheChan, setSoTienTheChan] = useState<string>("100000");
   const [ngayHetHan, setNgayHetHan] = useState<string>(addDays(5));
@@ -832,7 +833,8 @@ export function RoomReservationManager({
                     min={0}
                     max={Number(reservation.so_tien_the_chan)}
                     value={soTienHoanLai}
-                    onChange={(e) => setSoTienHoanLai(Number(e.target.value) || 0)}
+                    placeholder="0"
+                    onChange={(e) => setSoTienHoanLai(e.target.value)}
                     style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "1px solid var(--border)", fontWeight: 700 }}
                   />
                 </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import styles from "@/components/business.module.css";
 import dialogStyles from "../room-transfer-dialog.module.css";
 import { liquidateContract, rejectLiquidationRequest, type LiquidationFormState, type RejectLiquidationState } from "../actions";
@@ -20,6 +21,8 @@ export type LiquidationDialogProps = {
   chiSoDienCu: number;
   chiSoNuocCu: number;
   unpaidTotal: number;
+  donGiaDien: number | null;
+  donGiaNuoc: number | null;
   ngayKtHopDong?: string | null;
   maThanhLy?: string;
   ngayTraPhongDuKien?: string;
@@ -38,6 +41,8 @@ export function LiquidationDialog({
   chiSoDienCu,
   chiSoNuocCu,
   unpaidTotal,
+  donGiaDien,
+  donGiaNuoc,
   ngayKtHopDong,
   maThanhLy,
   ngayTraPhongDuKien,
@@ -51,8 +56,8 @@ export function LiquidationDialog({
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
-  const [state, formAction, pending] = useActionState(liquidateContract, initialLiquidationState);
-  const [rejectState, rejectAction, rejectPending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(liquidateContract, initialLiquidationState);
+  const [rejectState, rejectAction, rejectPending] = useSafeActionState(
     rejectLiquidationRequest,
     initialRejectState,
   );
@@ -61,12 +66,13 @@ export function LiquidationDialog({
     ngayTraPhongDuKien || new Date().toISOString().slice(0, 10),
   );
   const chiSoDienDau = chiSoDienCu;
-  const [chiSoDienCuoi, setChiSoDienCuoi] = useState<number>(chiSoDienCu);
+  const [chiSoDienInput, setChiSoDienInput] = useState(chiSoDienCu ? String(chiSoDienCu) : "");
+  const chiSoDienCuoi = Number(chiSoDienInput);
   const chiSoNuocDau = chiSoNuocCu;
-  const [chiSoNuocCuoi, setChiSoNuocCuoi] = useState<number>(chiSoNuocCu);
-  const donGiaDien = 3500;
-  const donGiaNuoc = 25000;
-  const [tienKhauTru, setTienKhauTru] = useState<number>(0);
+  const [chiSoNuocInput, setChiSoNuocInput] = useState(chiSoNuocCu ? String(chiSoNuocCu) : "");
+  const chiSoNuocCuoi = Number(chiSoNuocInput);
+  const [tienKhauTruInput, setTienKhauTruInput] = useState("");
+  const tienKhauTru = Number(tienKhauTruInput);
   const [lyDoKhauTru, setLyDoKhauTru] = useState<string>("");
   const [ghiChu, setGhiChu] = useState<string>("");
 
@@ -87,45 +93,36 @@ export function LiquidationDialog({
   }
 
   // Quản lý cọc hoàn trả (cho phép ghi đè nếu admin và cư dân có thỏa thuận)
-  const [tienCocCoTheHoan, setTienCocCoTheHoan] = useState<number>(
-    isDungHanAuto ? tienDatCoc : 0,
+  const [tienCocInput, setTienCocInput] = useState(
+    isDungHanAuto && tienDatCoc ? String(tienDatCoc) : "",
   );
+  const tienCocCoTheHoan = Number(tienCocInput);
   const [prevNgayTra, setPrevNgayTra] = useState(ngayTraPhong);
 
   if (ngayTraPhong !== prevNgayTra) {
     setPrevNgayTra(ngayTraPhong);
-    setTienCocCoTheHoan(isDungHanAuto ? tienDatCoc : 0);
+    setTienCocInput(isDungHanAuto && tienDatCoc ? String(tienDatCoc) : "");
   }
 
   // Tính toán số liệu tiêu thụ & tiền
   const dienTieuThu = Math.max(0, chiSoDienCuoi - chiSoDienDau);
-  const tienDien = dienTieuThu * donGiaDien;
+  const tienDien = Math.round(dienTieuThu * (donGiaDien ?? 0) * 100) / 100;
 
   const nuocTieuThu = Math.max(0, chiSoNuocCuoi - chiSoNuocDau);
-  const tienNuoc = nuocTieuThu * donGiaNuoc;
+  const tienNuoc = Math.round(nuocTieuThu * (donGiaNuoc ?? 0) * 100) / 100;
 
   const tienDienNuoc = tienDien + tienNuoc;
   const tongKhauTru = tienDienNuoc + unpaidTotal + tienKhauTru;
-  const net = tienCocCoTheHoan - tongKhauTru;
+  const net = Math.round((tienCocCoTheHoan - tongKhauTru) * 100) / 100;
   const tienCocHoanLai = net >= 0 ? net : 0;
   const tienKhTraThem = net < 0 ? Math.abs(net) : 0;
 
   const hinhThucThanhLy = isDungHanAuto ? "Đúng hạn" : "Trước hạn";
 
-  const fullGhiChu = [
-    `Hình thức: ${hinhThucThanhLy}${!isDungHanAuto ? ` (Trả sớm ${diffDays} ngày)` : ""}`,
-    `Điện: ${chiSoDienDau} → ${chiSoDienCuoi} (${dienTieuThu} kWh x ${money(donGiaDien)} = ${money(tienDien)})`,
-    `Nước: ${chiSoNuocDau} → ${chiSoNuocCuoi} (${nuocTieuThu} m³ x ${money(donGiaNuoc)} = ${money(tienNuoc)})`,
-    lyDoKhauTru ? `Khấu trừ hư hại/dọn phòng: ${lyDoKhauTru} (${money(tienKhauTru)})` : null,
-    ghiChuYeuCau ? `Ghi chú cư dân: ${ghiChuYeuCau}` : null,
-    ghiChu ? `Ghi chú BQL: ${ghiChu}` : null,
-  ]
-    .filter(Boolean)
-    .join(" | ");
-
   const busy = pending || rejectPending;
   const finished = Boolean(state.success || rejectState.success);
   const invalidReadings = chiSoDienCuoi < chiSoDienDau || chiSoNuocCuoi < chiSoNuocDau;
+  const missingRates = donGiaDien === null || donGiaNuoc === null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={triggerButtonVariant === "compact" ? styles.linkButton : styles.primaryButton} style={{ padding: triggerButtonVariant === "table" ? "6px 12px" : "8px 14px", fontSize: 12, whiteSpace: "nowrap" }}>
@@ -177,7 +174,11 @@ export function LiquidationDialog({
                 <input type="hidden" name="chiSoNuocCuoi" value={chiSoNuocCuoi} />
                 <input type="hidden" name="tienCocHoanLai" value={tienCocHoanLai} />
                 <input type="hidden" name="tienKhTraThem" value={tienKhTraThem} />
-                <input type="hidden" name="ghiChu" value={fullGhiChu} />
+                <input type="hidden" name="tienCocCoTheHoan" value={tienCocCoTheHoan} />
+                <input type="hidden" name="tienKhauTru" value={tienKhauTru} />
+                <input type="hidden" name="lyDoKhauTru" value={lyDoKhauTru} />
+                <input type="hidden" name="ghiChu" value={ghiChu} />
+                {missingRates && <p className={dialogStyles.error} role="alert">Chưa có đơn giá điện, nước đang áp dụng. Vui lòng cập nhật bảng dịch vụ trước khi thanh lý.</p>}
                 {state.error && <p className={dialogStyles.error} role="alert">{state.error}</p>}
                 {state.success && <p className={dialogStyles.success} role="status">{state.success}</p>}
                 <fieldset className={dialogStyles.fields} disabled={busy || finished || showRejectForm}>
@@ -198,12 +199,12 @@ export function LiquidationDialog({
                     </div>
                     <div className={styles.formField}>
                       <label htmlFor={`deposit-refund-${maHopDong}`}>Cọc áp dụng hoàn trả (đ)</label>
-                      <input id={`deposit-refund-${maHopDong}`} type="number" min={0} max={tienDatCoc} step="any" value={tienCocCoTheHoan} onChange={(event) => setTienCocCoTheHoan(Number(event.target.value) || 0)} required />
+                      <input id={`deposit-refund-${maHopDong}`} type="number" min={0} max={tienDatCoc} step="any" placeholder="0" value={tienCocInput} onChange={(event) => setTienCocInput(event.target.value)} />
                     </div>
                   </div>
                   {[
-                    { key: "electricity", title: "Điện (kWh)", oldValue: chiSoDienDau, newValue: chiSoDienCuoi, price: donGiaDien, setNew: setChiSoDienCuoi, amount: tienDien },
-                    { key: "water", title: "Nước (m³)", oldValue: chiSoNuocDau, newValue: chiSoNuocCuoi, price: donGiaNuoc, setNew: setChiSoNuocCuoi, amount: tienNuoc },
+                    { key: "electricity", title: "Điện (kWh)", oldValue: chiSoDienDau, newValue: chiSoDienInput, setNew: setChiSoDienInput },
+                    { key: "water", title: "Nước (m³)", oldValue: chiSoNuocDau, newValue: chiSoNuocInput, setNew: setChiSoNuocInput },
                   ].map((meter) => (
                     <div key={meter.key} className={dialogStyles.summary}>
                       <strong>{meter.title}</strong>
@@ -214,7 +215,7 @@ export function LiquidationDialog({
                         ].map((field) => (
                           <div key={field.key} className={styles.formField}>
                             <label htmlFor={`${meter.key}-${field.key}-${maHopDong}`}>{field.label}</label>
-                            <input id={`${meter.key}-${field.key}-${maHopDong}`} type={field.editable ? "number" : "text"} min={field.editable ? field.min : undefined} step={field.editable ? "any" : undefined} value={field.value} readOnly={!field.editable} onChange={field.editable ? (event) => meter.setNew(Number(event.target.value) || 0) : undefined} required={field.editable} />
+                            <input id={`${meter.key}-${field.key}-${maHopDong}`} type={field.editable ? "number" : "text"} min={field.editable ? field.min : undefined} step={field.editable ? "any" : undefined} placeholder={field.editable ? "0" : undefined} value={field.value} readOnly={!field.editable} onChange={field.editable ? (event) => meter.setNew(event.target.value) : undefined} required={field.editable && meter.oldValue > 0} />
                           </div>
                         ))}
                       </div>
@@ -223,7 +224,7 @@ export function LiquidationDialog({
                   <div className={dialogStyles.grid}>
                     <div className={styles.formField}>
                       <label htmlFor={`deduction-${maHopDong}`}>Khấu trừ hư hại / Dọn phòng (đ)</label>
-                      <input id={`deduction-${maHopDong}`} type="number" min={0} step="any" value={tienKhauTru} onChange={(event) => setTienKhauTru(Number(event.target.value) || 0)} />
+                      <input id={`deduction-${maHopDong}`} type="number" min={0} step="any" placeholder="0" value={tienKhauTruInput} onChange={(event) => setTienKhauTruInput(event.target.value)} />
                     </div>
                     <div className={styles.formField}>
                       <label htmlFor={`deduction-reason-${maHopDong}`}>Lý do khấu trừ</label>
@@ -244,7 +245,7 @@ export function LiquidationDialog({
                   </div>
                 </fieldset>
                 <footer className={dialogStyles.actions}>
-                  <button type="submit" className={styles.primaryButton} disabled={busy || finished || showRejectForm || invalidReadings}>{pending ? "Đang xử lý..." : "Xác nhận thanh lý & Bàn giao phòng"}</button>
+                  <button type="submit" className={styles.primaryButton} disabled={busy || finished || showRejectForm || invalidReadings || missingRates}>{pending ? "Đang xử lý..." : "Xác nhận thanh lý & Bàn giao phòng"}</button>
                 </footer>
               </form>
             </div>

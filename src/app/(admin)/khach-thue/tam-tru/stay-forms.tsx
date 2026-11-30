@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import {
   createStay,
@@ -30,7 +31,7 @@ export function StayForm({
   matchedContractId?: string;
 }) {
   const action = mode === "create" ? createStay : updateStay;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useSafeActionState(action, initialState);
 
   return (
     <form action={formAction} className={styles.formGrid}>
@@ -166,7 +167,7 @@ export function DeleteStayButton({
   maDangKy: string;
   hoTen: string;
 }) {
-  const [state, formAction, pending] = useActionState(deleteStay, initialState);
+  const [state, formAction, pending] = useSafeActionState(deleteStay, initialState);
 
   return (
     <span className={styles.rowAction}>

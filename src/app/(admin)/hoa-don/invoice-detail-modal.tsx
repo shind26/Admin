@@ -26,13 +26,18 @@ export function InvoiceDetailTrigger({
     setOpen(true);
     if (!detail) {
       startTransition(async () => {
+      try {
         const res = await getInvoiceDetailAction(maHoaDon);
         if (res.error) {
           setError(res.error);
         } else {
           setDetail(res.data);
         }
-      });
+
+      } catch {
+        setError("Chưa thể tải chi tiết hóa đơn. Vui lòng kiểm tra kết nối mạng và thử lại.");
+      }
+    });
     }
   };
 

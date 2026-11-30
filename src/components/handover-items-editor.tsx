@@ -6,7 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 export type HandoverItem = {
   id: string;
   tenTaiSan: string;
-  soLuong: number;
+  soLuong: number | string;
   tinhTrang: string;
   ghiChu: string;
 };
@@ -96,7 +96,7 @@ export function HandoverItemsEditor({
         marginBottom: 16,
       }}
     >
-      <input type="hidden" name={name} value={JSON.stringify(items)} />
+      <input type="hidden" name={name} value={JSON.stringify(items.map((item) => ({ ...item, soLuong: Number(item.soLuong) })))} />
 
       <div
         style={{
@@ -215,8 +215,9 @@ export function HandoverItemsEditor({
                     <input
                       type="number"
                       min={1}
+                      step={1}
                       value={it.soLuong}
-                      onChange={(e) => updateItem(it.id, { soLuong: Math.max(1, Number(e.target.value) || 1) })}
+                      onChange={(e) => updateItem(it.id, { soLuong: e.target.value })}
                       required
                       style={{
                         width: "100%",

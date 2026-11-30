@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import { changePassword, type PasswordState } from "./actions";
 import styles from "@/components/business.module.css";
@@ -13,7 +14,7 @@ const initialState: PasswordState = { error: null, success: null };
  * Nằm trong khung quản trị; đổi thành công sẽ đăng xuất và yêu cầu đăng nhập lại.
  */
 export function ChangePasswordForm() {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     changePassword,
     initialState,
   );

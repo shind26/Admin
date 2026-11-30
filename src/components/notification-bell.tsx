@@ -30,6 +30,8 @@ function formatRelativeTime(dateStr: string | null): string {
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [pos, setPos] = useState({ top: 0, left: 0 });
 
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -58,18 +60,27 @@ export function NotificationBell() {
       if (res.ok) {
         const data = await res.json();
         setItems(data.items || []);
+        setError(null);
+      } else {
+        setError(res.status === 401 ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : "Chưa thể tải thông báo. Vui lòng thử lại.");
       }
     } catch {
-      // silent fallback
+      setError("Chưa thể tải thông báo. Vui lòng kiểm tra kết nối mạng và thử lại.");
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/notifications", { signal: controller.signal })
-      .then((response) => response.ok ? response.json() : null)
+      .then((response) => {
+        if (!response.ok) throw new Error("Notifications unavailable");
+        return response.json();
+      })
       .then((data) => { if (data) setItems(data.items || []); })
-      .catch(() => {});
+      .catch(() => { if (!controller.signal.aborted) setError("Chưa thể tải thông báo. Vui lòng thử lại."); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     const interval = setInterval(fetchNotifications, 60000);
     return () => { controller.abort(); clearInterval(interval); };
   }, []);
@@ -133,7 +144,12 @@ export function NotificationBell() {
       </div>
 
       <div className={styles.itemList}>
-        {items.length === 0 ? (
+        {error && <div className={styles.emptyBox} role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={fetchNotifications}>Thử lại</button>
+          {error.includes("đăng nhập") && <p><a href="/login">Đăng nhập lại</a></p>}
+        </div>}
+        {loading ? <div className={styles.emptyBox} role="status">Đang tải thông báo...</div> : items.length === 0 && !error ? (
           <div className={styles.emptyBox}>Không có thông báo mới</div>
         ) : (
           items.map((item) => (

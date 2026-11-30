@@ -3,12 +3,13 @@ import { Suspense } from "react";
 import { AdminShell } from "@/components/admin-shell";
 import { AdminPageSkeleton } from "@/components/admin-skeleton";
 import { requireScope } from "@/lib/session";
-import { getIssues } from "@/lib/queries";
+import { getIssues, getActiveContracts } from "@/lib/queries";
 import { ScopeQuery } from "@/lib/scope";
 import {
   DeleteIssueButton,
   IssueImageGallery,
   IssueStatusSelect,
+  IssueInvoiceButton,
 } from "./issue-forms";
 import styles from "@/components/business.module.css";
 
@@ -28,7 +29,7 @@ function formatDate(value: string | null) {
 }
 
 function formatMoney(value: string | null) {
-  if (value === null) return "-";
+  if (value === null || !Number.isFinite(Number(value)) || Number(value) <= 0) return "—";
   return `${Number(value).toLocaleString("vi-VN")} đ`;
 }
 
@@ -44,7 +45,9 @@ async function IssuesContent({ searchParams }: { searchParams: SearchParams }) {
   const status = params.status || "All";
   const keyword = params.keyword || "";
 
-  const issues = await getIssues({ status, keyword }, scopeQuery);
+  const [issues, contracts] = await Promise.all([
+    getIssues({ status, keyword }, scopeQuery), getActiveContracts(scopeQuery),
+  ]);
 
   const open = issues.filter(
     (issue) =>
@@ -78,7 +81,7 @@ async function IssuesContent({ searchParams }: { searchParams: SearchParams }) {
           <div className={styles.miniValue}>{open}</div>
         </div>
         <div className={styles.miniCard}>
-          <div className={styles.miniLabel}>Tổng chi phí</div>
+          <div className={styles.miniLabel}>Tổng tiền khách trả</div>
           <div className={styles.miniValue}>
             {formatMoney(String(totalCost))}
           </div>
@@ -129,7 +132,6 @@ async function IssuesContent({ searchParams }: { searchParams: SearchParams }) {
                 <th>Mô tả sự cố</th>
                 <th>Hình ảnh</th>
                 <th>Ưu tiên</th>
-                <th>Chi phí</th>
                 <th>Ngày báo</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
@@ -160,7 +162,6 @@ async function IssuesContent({ searchParams }: { searchParams: SearchParams }) {
                         {issue.muc_do_uu_tien}
                       </span>
                     </td>
-                    <td>{formatMoney(issue.chi_phi_sua_chua)}</td>
                     <td>{formatDate(issue.ngay_bao_cao)}</td>
                     <td>
                       <IssueStatusSelect
@@ -169,7 +170,10 @@ async function IssuesContent({ searchParams }: { searchParams: SearchParams }) {
                       />
                     </td>
                     <td>
-                      <div className={styles.actionCell}>
+                      <div className={styles.actionCell} style={{ flexWrap: "nowrap", whiteSpace: "nowrap" }}>
+                        {(issue.trang_thai === "Đã hoàn thành" || issue.trang_thai === "Đã xử lý") && (
+                          <IssueInvoiceButton issue={issue} contracts={contracts.filter((contract) => contract.ma_phong === issue.ma_phong)} />
+                        )}
                         <DeleteIssueButton maSuCo={issue.ma_su_co} />
                       </div>
                     </td>

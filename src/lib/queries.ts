@@ -1,4 +1,5 @@
 import "server-only";
+import type { PoolClient } from "pg";
 import type { AccessScope } from "@/lib/session";
 import { getDbPool } from "@/lib/db";
 import { contractStatus, stayStatus, receiptStatus } from "@/lib/business-status";
@@ -1216,10 +1217,10 @@ export async function getActiveContracts(
   if (scopeWhere) conditions.push(scopeWhere);
 
   const { rows } = await getDbPool().query<ContractOption>(
-    `SELECT 
-       hd.ma_hop_dong, 
-       hd.ma_phong, 
-       k.ho_ten_khach AS ten_khach, 
+    `SELECT
+       hd.ma_hop_dong,
+       hd.ma_phong,
+       k.ho_ten_khach AS ten_khach,
        hd.trang_thai,
        p.chi_so_dien::text AS chi_so_dien,
        p.chi_so_nuoc::text AS chi_so_nuoc
@@ -1911,6 +1912,7 @@ export async function getMeterClosingProgress(
 
 export type IssueRow = {
   ma_su_co: string;
+  ma_hoa_don: string | null;
   ma_phong: string | null;
   ten_khach_bao: string | null;
   danh_muc: string | null;
@@ -2001,6 +2003,11 @@ export async function getIssues(
   const { rows } = await getDbPool().query<Omit<IssueRow, "mo_ta" | "hinh_anh">>(
     `SELECT
        sc.ma_su_co,
+       (SELECT hd.ma_hoa_don FROM public.hoa_don hd
+        JOIN public.chi_tiet_hoa_don ct ON ct.ma_hoa_don=hd.ma_hoa_don
+        WHERE left(ct.ten_khoan_thu,length('[Sự cố ' || sc.ma_su_co || '] '))='[Sự cố ' || sc.ma_su_co || '] '
+          AND hd.trang_thai IS DISTINCT FROM 'Đã hủy'
+        ORDER BY hd.ngay_lap DESC LIMIT 1) AS ma_hoa_don,
        sc.ma_phong,
        k.ho_ten_khach AS ten_khach_bao,
        sc.danh_muc,
@@ -2141,6 +2148,20 @@ export type ServiceRow = {
   /** Số kỳ chỉ số đã áp dụng dịch vụ này (để chặn xóa). */
   so_lan_ap_dung: number;
 };
+
+/** Không dùng giá dự phòng: thiếu bảng giá phải chặn quyết toán. */
+export async function getLiquidationRates(db: Pick<PoolClient, "query"> = getDbPool()) {
+  const { rows } = await db.query<{ ma_dich_vu: string; don_gia: string | null }>(
+    `SELECT ma_dich_vu, don_gia::text AS don_gia FROM public.dich_vu
+     WHERE ma_dich_vu IN ('DV_DIEN', 'DV_NUOC') AND COALESCE(dang_ap_dung, true)`,
+  );
+  const price = (id: string) => {
+    const raw = rows.find((row) => row.ma_dich_vu === id)?.don_gia;
+    const value = raw == null ? NaN : Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  };
+  return { donGiaDien: price("DV_DIEN"), donGiaNuoc: price("DV_NUOC") };
+}
 
 /**
  * Bảng giá dịch vụ dùng chung (Rác, Wifi, Gửi xe, Dọn dẹp...).
@@ -2435,24 +2456,26 @@ export async function getPendingLiquidationRequests(
        k.ma_tai_khoan,
        hd.ngay_kt::text AS ngay_kt_hop_dong,
        hd.tien_dat_coc::text AS tien_dat_coc,
-       (
+       COALESCE((
          SELECT cs.chi_so_dien_moi::text
          FROM public.chi_so_dien_nuoc cs
          WHERE cs.ma_hop_dong = hd.ma_hop_dong
          ORDER BY cs.ngay_ghi_nhan DESC NULLS LAST, cs.ma_ky DESC
          LIMIT 1
-       ) AS dien_gan_nhat,
-       (
+       ), p.chi_so_dien::text, '0') AS dien_gan_nhat,
+       COALESCE((
          SELECT cs.chi_so_nuoc_moi::text
          FROM public.chi_so_dien_nuoc cs
          WHERE cs.ma_hop_dong = hd.ma_hop_dong
          ORDER BY cs.ngay_ghi_nhan DESC NULLS LAST, cs.ma_ky DESC
          LIMIT 1
-       ) AS nuoc_gan_nhat,
+       ), p.chi_so_nuoc::text, '0') AS nuoc_gan_nhat,
        COALESCE((
-         SELECT SUM(COALESCE(inv.tong_tien, 0) - COALESCE(
+         SELECT SUM(GREATEST(0, COALESCE(NULLIF(inv.tong_tien, 0),
+           COALESCE(inv.tien_phong, 0) + COALESCE(inv.tien_dien_nuoc, 0)
+           + COALESCE(inv.tien_dich_vu_khac, 0) + COALESCE(inv.no_cu, 0)) - COALESCE(
            (SELECT SUM(pt.so_tien_thu) FROM public.phieu_thu pt WHERE pt.ma_hoa_don = inv.ma_hoa_don AND pt.trang_thai IN ('Đã xác nhận', 'Đã khớp lệnh', 'Đã thanh toán')), 0)
-         )
+         ))
          FROM public.hoa_don inv
          WHERE inv.ma_hop_dong = hd.ma_hop_dong AND inv.trang_thai NOT IN ('Đã thanh toán', 'Đã hủy')
        ), 0)::text AS unpaid_total

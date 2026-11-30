@@ -1,7 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
+import { Modal } from "@/components/modal";
+import { InvoiceForm } from "../hoa-don/invoice-forms";
+import { useState, useTransition } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import {
   LoaderCircle,
   ChevronDown,
@@ -16,12 +20,42 @@ import {
   type IssueFormState,
 } from "./actions";
 import { ALLOWED_NEXT_STATUSES } from "@/lib/issue-constants";
-import type { IssueRow } from "@/lib/queries";
+import type { IssueRow, ContractOption } from "@/lib/queries";
 import styles from "@/components/business.module.css";
 
 const ISSUE_STATUSES = ["Chờ xử lý", "Đang xử lý", "Đã hoàn thành", "Đã hủy"];
 const PRIORITIES = ["Thấp", "Trung bình", "Cao", "Khẩn cấp"];
 const initialState: IssueFormState = { error: null, success: null };
+
+export function IssueInvoiceButton({ issue, contracts }: { issue: IssueRow; contracts: ContractOption[] }) {
+  const [open, setOpen] = useState(false);
+  if (issue.ma_hoa_don) {
+    return <Link className={styles.linkButton} href={`/hoa-don?keyword=${encodeURIComponent(issue.ma_hoa_don)}`}>Xem hóa đơn</Link>;
+  }
+  return <>
+    <button
+      type="button"
+      className={styles.linkButton}
+      style={{
+        fontSize: 12,
+        fontWeight: 600,
+        padding: "4px 10px",
+        borderRadius: 999,
+        background: "var(--primary-subtle)",
+        color: "var(--primary)",
+        border: "1px solid var(--border-strong)",
+        whiteSpace: "nowrap",
+      }}
+      onClick={() => setOpen(true)}
+    >
+      Lập hóa đơn
+    </button>
+    <Modal open={open} onClose={() => setOpen(false)} title={`Lập hóa đơn sửa chữa — ${issue.ma_su_co}`} size="md">
+      {contracts.length ? <InvoiceForm contracts={contracts} issue={{ maSuCo: issue.ma_su_co, description: issue.danh_muc || "Sự cố phòng" }} />
+        : <p>Phòng này chưa có hợp đồng còn hạn. Vui lòng kiểm tra hợp đồng trước khi lập hóa đơn.</p>}
+    </Modal>
+  </>;
+}
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -39,7 +73,7 @@ export function IssueForm({
   tenants: { ma_khach: string; ho_ten_khach: string | null }[];
 }) {
   const action = mode === "create" ? createIssue : updateIssue;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useSafeActionState(action, initialState);
 
   // CHẾ ĐỘ SỬA: Chỉ cho phép cập nhật trạng thái tiến trình (Ràng buộc không được chuyển ngược)
   if (mode === "edit" && issue) {
@@ -469,7 +503,7 @@ export function IssueForm({
 }
 
 export function DeleteIssueButton({ maSuCo }: { maSuCo: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteIssue,
     initialState,
   );
@@ -510,6 +544,7 @@ export function IssueStatusSelect({
 }) {
   const normalizedStatus = (currentStatus || "").trim() || "Chờ xử lý";
   const [status, setStatus] = useState(normalizedStatus);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [prevCurrentStatus, setPrevCurrentStatus] = useState(currentStatus);
   const [isPending, startTransition] = useTransition();
 
@@ -558,11 +593,13 @@ export function IssueStatusSelect({
     if (!newStatus || newStatus === status) return;
 
     startTransition(async () => {
-      const res = await updateIssueStatus(maSuCo, newStatus);
-      if (res.error) {
-        alert(res.error);
-      } else {
-        setStatus(newStatus);
+      setStatusError(null);
+      try {
+        const res = await updateIssueStatus(maSuCo, newStatus);
+        if (res.error) setStatusError(res.error);
+        else setStatus(newStatus);
+      } catch {
+        setStatusError("Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.");
       }
     });
   };
@@ -600,6 +637,7 @@ export function IssueStatusSelect({
         alignItems: "center",
       }}
     >
+      {statusError && <span role="alert" style={{ color: "var(--status-danger-text)", maxWidth: 240 }}>{statusError}</span>}
       <select
         value={status}
         disabled={isPending}

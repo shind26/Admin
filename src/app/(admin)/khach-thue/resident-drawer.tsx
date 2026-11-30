@@ -68,6 +68,8 @@ export function ResidentDrawer({
       (tenant.co_anh_cccd_truoc || tenant.co_anh_cccd_sau) && !cccdImages,
     ),
   );
+  const [cccdError, setCccdError] = useState<string | null>(null);
+  const [cccdRetry, setCccdRetry] = useState(0);
 
   useEffect(() => {
     // Tải ảnh CCCD theo nhu cầu khi mở Drawer mà chưa có ảnh
@@ -83,6 +85,12 @@ export function ResidentDrawer({
     getResidentCccdImages(tenant.ma_khach)
       .then((res) => {
         if (active) {
+          if ("error" in res && typeof res.error === "string" && res.error) {
+            setCccdError(res.error);
+            setLoadingCccd(false);
+            return;
+          }
+          setCccdError(null);
           setCccdImages({
             truoc: res.anh_cccd_mat_truoc,
             sau: res.anh_cccd_mat_sau,
@@ -92,6 +100,7 @@ export function ResidentDrawer({
       })
       .catch(() => {
         if (active) {
+          setCccdError("Chưa thể tải ảnh giấy tờ. Vui lòng kiểm tra kết nối mạng và thử lại.");
           setLoadingCccd(false);
         }
       });
@@ -106,6 +115,7 @@ export function ResidentDrawer({
     tenant.anh_cccd_mat_truoc,
     tenant.anh_cccd_mat_sau,
     cccdImages,
+    cccdRetry,
   ]);
   const [resetAccount, setResetAccount] = useState<{
     username: string;
@@ -128,6 +138,7 @@ export function ResidentDrawer({
 
   const handleVerifyEkyc = (newStatus: "DaXacThuc" | "TuChoi") => {
     startTransition(async () => {
+      try {
       const res = await verifyTenantEkyc(tenant.ma_khach, newStatus);
       if (res.error) {
         setActionMessage({ text: res.error, ok: false });
@@ -137,6 +148,10 @@ export function ResidentDrawer({
           text: res.success || "Cập nhật thành công",
           ok: true,
         });
+      }
+
+      } catch {
+        setActionMessage({ text: "Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.", ok: false });
       }
     });
   };
@@ -150,6 +165,7 @@ export function ResidentDrawer({
       return;
     }
     startTransition(async () => {
+      try {
       const res = await resetTenantPassword(tenant.ma_khach);
       if (res.error) {
         setActionMessage({ text: res.error, ok: false });
@@ -162,6 +178,10 @@ export function ResidentDrawer({
           text: "Đã cấp mật khẩu mặc định thành công!",
           ok: true,
         });
+      }
+
+      } catch {
+        setActionMessage({ text: "Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.", ok: false });
       }
     });
   };
@@ -188,6 +208,7 @@ export function ResidentDrawer({
     }
 
     startTransition(async () => {
+      try {
       const res = await addTenantVehicle(fd);
       if (res.error) {
         setActionMessage({ text: res.error, ok: false });
@@ -210,11 +231,16 @@ export function ResidentDrawer({
         setMaTheXe("");
         setShowAddVehicle(false);
       }
+
+      } catch {
+        setActionMessage({ text: "Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.", ok: false });
+      }
     });
   };
 
   const handleApproveVehicle = (maPhuongTien: string) => {
     startTransition(async () => {
+      try {
       const res = await updateVehicleStatus(maPhuongTien, "HoatDong");
       if (res.error) {
         setActionMessage({ text: res.error, ok: false });
@@ -228,18 +254,27 @@ export function ResidentDrawer({
         );
         setActionMessage({ text: "Đã duyệt phương tiện thành công", ok: true });
       }
+
+      } catch {
+        setActionMessage({ text: "Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.", ok: false });
+      }
     });
   };
 
   const handleDeleteVehicle = (maPhuongTien: string, bienSo: string) => {
     if (!window.confirm(`Bạn có chắc muốn xóa xe biển số ${bienSo}?`)) return;
     startTransition(async () => {
+      try {
       const res = await deleteTenantVehicle(maPhuongTien);
       if (res.error) {
         setActionMessage({ text: res.error, ok: false });
       } else {
         setVehicles(vehicles.filter((v) => v.ma_phuong_tien !== maPhuongTien));
         setActionMessage({ text: "Đã xóa phương tiện", ok: true });
+      }
+
+      } catch {
+        setActionMessage({ text: "Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.", ok: false });
       }
     });
   };
@@ -439,6 +474,10 @@ export function ResidentDrawer({
                   </div>
                 </div>
 
+                {cccdError && <div role="alert" style={{ marginBottom: 12 }}>
+                  <p>{cccdError}</p>
+                  <button type="button" onClick={() => { setCccdError(null); setLoadingCccd(true); setCccdRetry((value) => value + 1); }}>Thử tải lại ảnh</button>
+                </div>}
                 <div className={styles.ekycGrid}>
                   <div className={styles.ekycCard}>
                     <span className={styles.ekycCardLabel}>CCCD Mặt Trước</span>

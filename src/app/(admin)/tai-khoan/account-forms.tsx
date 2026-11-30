@@ -3,7 +3,8 @@
 import { Modal } from "@/components/modal";
 import accountStyles from "./account-forms.module.css";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import {
   createAccount,
@@ -16,7 +17,7 @@ import styles from "@/components/business.module.css";
 const initialState: AccountFormState = { error: null, success: null };
 
 export function AccountForm({ buildings }: { buildings: string[] }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     createAccount,
     initialState,
   );
@@ -109,7 +110,7 @@ export function EditAccountToggle({
   };
   buildings: string[];
 }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     updateAccount,
     initialState,
   );
@@ -217,7 +218,7 @@ export function ResetPasswordButton({
   maTaiKhoan: string;
   tenDangNhap: string;
 }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     resetAccountPassword,
     initialState,
   );

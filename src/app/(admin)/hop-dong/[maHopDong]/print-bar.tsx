@@ -22,6 +22,7 @@ export function ContractPrintBar({
   const [pendingPrint, setPendingPrint] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // Chỉ in sau khi state đã commit và trình duyệt đã layout xong
   useEffect(() => {
@@ -42,6 +43,8 @@ export function ContractPrintBar({
   const handleDownloadPdf = async () => {
     try {
       setIsExporting(true);
+      setExportError(null);
+      setExportSuccess(false);
       // Mở preview nếu đang đóng để DOM được render vào layout cho html2canvas
       if (!showPreview) {
         setShowPreview(true);
@@ -55,8 +58,8 @@ export function ContractPrintBar({
     } catch (err) {
       console.error("Lỗi khi tạo PDF:", err);
       // Thông báo người dùng cách thay thế bằng In của trình duyệt nếu cần
-      alert(
-        "Không thể tự động xuất PDF trên trình duyệt này. Vui lòng bấm nút 'In hợp đồng' và chọn 'Lưu dưới dạng PDF' (Save as PDF)."
+      setExportError(
+        "Không thể tự động xuất PDF trên trình duyệt này. Vui lòng bấm nút 'In hợp đồng' và chọn 'Lưu dưới dạng PDF'."
       );
     } finally {
       setIsExporting(false);
@@ -78,7 +81,7 @@ export function ContractPrintBar({
           type="button"
           className={`${styles.printButton} ${styles.printButtonPrimary}`}
           onClick={handlePrint}
-          title="In tài liệu hợp đồng hoặc chọn Save as PDF của trình duyệt"
+          title="In tài liệu hợp đồng hoặc chọn Lưu dưới dạng PDF của trình duyệt"
         >
           In hợp đồng
         </button>
@@ -106,6 +109,7 @@ export function ContractPrintBar({
         </button>
       </div>
 
+      {exportError && <p role="alert" className="noPrint" style={{ color: "var(--status-danger-text)", margin: "12px 0", lineHeight: 1.6 }}>{exportError}</p>}
       <div
         id="contract-print-container"
         className={`${styles.previewContainer} ${

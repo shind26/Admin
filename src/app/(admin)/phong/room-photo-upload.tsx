@@ -115,24 +115,31 @@ export function RoomPhotoUpload() {
 
   /**
    * Bỏ ảnh: xóa trên Storage (nếu là ảnh của hệ thống) và xóa URL khỏi form.
-   * Lỗi xóa không chặn thao tác vì form đã không còn giữ ảnh.
+   * Giữ ảnh trên form khi máy chủ chưa xác nhận xóa thành công.
    */
   async function clearPhoto() {
     const currentUrl = url;
-    setUrl("");
-    syncHiddenField("");
     setError(null);
 
     if (!currentUrl) return;
 
+    setBusy(true);
     try {
-      await fetch("/api/upload/room-photo/delete", {
+      const response = await fetch("/api/upload/room-photo/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: currentUrl, maPhong: currentRoomCode() }),
       });
+      if (!response.ok) {
+        setError("Chưa thể xóa ảnh. Ảnh vẫn được giữ lại để bạn thử lại.");
+        return;
+      }
+      setUrl("");
+      syncHiddenField("");
     } catch {
-      setError("Ảnh đã bỏ khỏi phòng nhưng chưa xóa được trên Storage.");
+      setError("Chưa thể xóa ảnh. Ảnh vẫn được giữ lại để bạn thử lại.");
+    } finally {
+      setBusy(false);
     }
   }
 

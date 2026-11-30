@@ -1,5 +1,7 @@
 "use server";
 
+import { actionError, ACTION_UNAVAILABLE } from "@/lib/action-errors";
+
 import { redirect } from "next/navigation";
 import { getDbPool } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -86,25 +88,29 @@ export async function changePassword(
   _previous: PasswordState,
   formData: FormData,
 ): Promise<PasswordState> {
-  const account = await getCurrentAccount();
-  if (!account) redirect("/login");
+  try {
+    const account = await getCurrentAccount();
+    if (!account) redirect("/login");
 
-  const passwords = readPasswords(formData);
-  if (!passwords) {
-    return { error: "Vui lòng nhập đầy đủ các trường thông tin!", success: null };
+    const passwords = readPasswords(formData);
+    if (!passwords) {
+      return { error: "Vui lòng nhập đầy đủ các trường thông tin!", success: null };
+    }
+
+    const { error: problem } = await applyPasswordChange(
+      account.ma_tai_khoan,
+      passwords.currentPassword,
+      passwords.newPassword,
+      passwords.confirmPassword,
+    );
+    if (problem) return { error: problem, success: null };
+
+    // Xóa cookie phiên hiện tại và buộc đăng nhập lại bằng mật khẩu mới
+    await clearSessionCookie();
+    redirect("/login");
+  } catch (error) {
+    return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
   }
-
-  const { error: problem } = await applyPasswordChange(
-    account.ma_tai_khoan,
-    passwords.currentPassword,
-    passwords.newPassword,
-    passwords.confirmPassword,
-  );
-  if (problem) return { error: problem, success: null };
-
-  // Xóa cookie phiên hiện tại và buộc đăng nhập lại bằng mật khẩu mới
-  await clearSessionCookie();
-  redirect("/login");
 }
 
 /**
@@ -115,29 +121,33 @@ export async function forceChangePassword(
   _previous: PasswordState,
   formData: FormData,
 ): Promise<PasswordState> {
-  const account = await getCurrentAccount();
-  if (!account) redirect("/login");
+  try {
+    const account = await getCurrentAccount();
+    if (!account) redirect("/login");
 
-  const passwords = readPasswords(formData);
-  if (!passwords) {
-    return { error: "Vui lòng nhập đầy đủ các trường thông tin!", success: null };
+    const passwords = readPasswords(formData);
+    if (!passwords) {
+      return { error: "Vui lòng nhập đầy đủ các trường thông tin!", success: null };
+    }
+
+    const { error: problem, newHash } = await applyPasswordChange(
+      account.ma_tai_khoan,
+      passwords.currentPassword,
+      passwords.newPassword,
+      passwords.confirmPassword,
+    );
+    if (problem || !newHash) return { error: problem, success: null };
+
+    // Cập nhật cookie phiên mới với Security Stamp tương ứng mật khẩu mới
+    const token = createSessionToken(account.ma_tai_khoan, newHash);
+    if (token) {
+      await setSessionCookie(token);
+    }
+
+    redirect("/");
+  } catch (error) {
+    return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
   }
-
-  const { error: problem, newHash } = await applyPasswordChange(
-    account.ma_tai_khoan,
-    passwords.currentPassword,
-    passwords.newPassword,
-    passwords.confirmPassword,
-  );
-  if (problem || !newHash) return { error: problem, success: null };
-
-  // Cập nhật cookie phiên mới với Security Stamp tương ứng mật khẩu mới
-  const token = createSessionToken(account.ma_tai_khoan, newHash);
-  if (token) {
-    await setSessionCookie(token);
-  }
-
-  redirect("/");
 }
 
 /** Đăng xuất khỏi hệ thống. */

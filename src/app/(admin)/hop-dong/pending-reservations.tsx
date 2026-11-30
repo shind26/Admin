@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useActionState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { UserX, X, AlertTriangle, LoaderCircle, Unlock } from "lucide-react";
@@ -33,7 +34,7 @@ export function PendingReservationsQueue({
   const [cancelRes, setCancelRes] = useState<PaidReservationRow | null>(null);
 
   // Convert to contract state
-  const [contractState, contractAction, contractPending] = useActionState(
+  const [contractState, contractAction, contractPending] = useSafeActionState(
     convertReservationToContract,
     initialContractState,
   );
@@ -54,12 +55,12 @@ export function PendingReservationsQueue({
   const [copied, setCopied] = useState(false);
 
   // Cancel reservation states
-  const [cancelState, cancelAction, cancelPending] = useActionState(
+  const [cancelState, cancelAction, cancelPending] = useSafeActionState(
     cancelReservation,
     initialResState,
   );
   const [xuLyTienCoc, setXuLyTienCoc] = useState<"TichThu" | "HoanLai">("TichThu");
-  const [soTienHoanLai, setSoTienHoanLai] = useState<number>(0);
+  const [soTienHoanLai, setSoTienHoanLai] = useState("");
 
   if (!reservations || reservations.length === 0) {
     return null;
@@ -225,7 +226,7 @@ export function PendingReservationsQueue({
                           type="button"
                           onClick={() => {
                             setCancelRes(res);
-                            setSoTienHoanLai(0);
+                            setSoTienHoanLai("");
                           }}
                           style={{
                             background: "var(--bg-surface)",
@@ -472,7 +473,8 @@ export function PendingReservationsQueue({
                     min={0}
                     max={Number(cancelRes.so_tien_the_chan)}
                     value={soTienHoanLai}
-                    onChange={(e) => setSoTienHoanLai(Number(e.target.value) || 0)}
+                    placeholder="0"
+                    onChange={(e) => setSoTienHoanLai(e.target.value)}
                     style={{ width: "100%", padding: "7px 10px", borderRadius: 6, border: "1px solid var(--border)", fontWeight: 700 }}
                   />
                 </div>

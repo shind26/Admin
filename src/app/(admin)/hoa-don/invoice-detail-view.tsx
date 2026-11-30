@@ -35,6 +35,7 @@ export function InvoiceDetailView({
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handlePrint = () => {
     window.print();
@@ -43,6 +44,8 @@ export function InvoiceDetailView({
   const handleDownloadPdf = async () => {
     try {
       setIsExporting(true);
+      setExportError(null);
+      setExportSuccess(false);
       await exportElementToPdf(
         `invoice-print-${invoice.ma_hoa_don}`,
         `HoaDon_${invoice.ma_hoa_don}`
@@ -51,7 +54,7 @@ export function InvoiceDetailView({
       setTimeout(() => setExportSuccess(false), 3000);
     } catch (err) {
       console.error("Lỗi tải PDF hóa đơn:", err);
-      alert("Không thể tạo file PDF. Vui lòng bấm 'In hóa đơn' và chọn 'Save as PDF'.");
+      setExportError("Chưa thể tải tệp PDF. Vui lòng bấm 'In hóa đơn' và chọn 'Lưu dưới dạng PDF'.");
     } finally {
       setIsExporting(false);
     }
@@ -62,6 +65,7 @@ export function InvoiceDetailView({
 
   return (
     <div>
+      {exportError && <p role="alert" className="noPrint" style={{ color: "var(--status-danger-text)", margin: "12px 0", lineHeight: 1.6 }}>{exportError}</p>}
       {/* Top action toolbar (hidden on print) */}
       <div
         className={styles.noPrint}

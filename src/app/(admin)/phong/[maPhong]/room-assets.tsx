@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -102,7 +103,7 @@ function AssetModal({
   onClose: () => void;
 }) {
   const action = mode === "create" ? createAsset : updateAsset;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useSafeActionState(action, initialState);
 
   const [tenTaiSan, setTenTaiSan] = useState(asset?.ten_tai_san ?? "");
   const [soLuong, setSoLuong] = useState<number | string>(asset?.so_luong ?? 1);
@@ -340,6 +341,7 @@ function HandoverPrintModal({
   const [docType, setDocType] = useState<"checkin" | "checkout">("checkin");
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const todayStr = new Date().toLocaleDateString("vi-VN");
 
   const totalQty = assets.reduce((sum, item) => sum + (item.so_luong || 1), 0);
@@ -348,13 +350,15 @@ function HandoverPrintModal({
   const handleDownloadPdf = async () => {
     try {
       setIsExporting(true);
+      setExportError(null);
+      setExportSuccess(false);
       const prefix = docType === "checkin" ? "BienBanNhanPhong" : "BienBanTraPhong";
       await exportElementToPdf("handover-print-doc", `${prefix}_${maPhong}`);
       setExportSuccess(true);
       setTimeout(() => setExportSuccess(false), 3000);
     } catch (err) {
       console.error("Lỗi xuất PDF biên bản:", err);
-      alert("Không thể tạo file PDF. Vui lòng bấm 'In biên bản' và chọn 'Save as PDF'.");
+      setExportError("Chưa thể tải tệp PDF. Vui lòng bấm 'In biên bản' và chọn 'Lưu dưới dạng PDF'.");
     } finally {
       setIsExporting(false);
     }
@@ -386,7 +390,7 @@ function HandoverPrintModal({
               type="button"
               className={styles.btnPrimary}
               onClick={() => window.print()}
-              title="In biên bản A4 hoặc chọn Save as PDF qua trình duyệt"
+              title="In biên bản A4 hoặc chọn Lưu dưới dạng PDF qua trình duyệt"
             >
               <Printer size={15} /> In biên bản (A4)
             </button>
@@ -423,6 +427,7 @@ function HandoverPrintModal({
         </header>
 
         <div className={styles.modalBody}>
+              {exportError && <p role="alert" className="noPrint" style={{ color: "var(--status-danger-text)", margin: "12px 0", lineHeight: 1.6 }}>{exportError}</p>}
           <article className={styles.printDoc} id="handover-print-doc">
             <div className={styles.docNation}>
               <div className={styles.docNationHeading}>
@@ -551,7 +556,7 @@ function DeleteAssetButton({
   maTaiSan: string;
   tenTaiSan: string;
 }) {
-  const [state, formAction, pending] = useActionState(deleteAsset, initialState);
+  const [state, formAction, pending] = useSafeActionState(deleteAsset, initialState);
 
   return (
     <form

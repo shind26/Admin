@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import {
   createInvoice,
@@ -24,20 +25,23 @@ function inDays(days: number) {
 
 export function InvoiceForm({
   contracts,
+  issue,
 }: {
   contracts: ContractOption[];
+  issue?: { maSuCo: string; description: string };
 }) {
-  const [state, formAction, pending] = useActionState(createInvoice, initialState);
+  const [state, formAction, pending] = useSafeActionState(createInvoice, initialState);
   const [loaiPhatSinh, setLoaiPhatSinh] = useState("BoiThuong");
 
   return (
     <form action={formAction} className={styles.formGrid}>
+      {issue && <input type="hidden" name="maSuCo" value={issue.maSuCo} />}
       <div className={`${styles.formField} ${styles.formFieldWide}`}>
         <label htmlFor="maHopDong">Hợp đồng / Phòng thuê</label>
         <select
           id="maHopDong"
           name="maHopDong"
-          defaultValue=""
+          defaultValue={issue && contracts.length === 1 ? contracts[0].ma_hop_dong : ""}
           required
         >
           <option value="">-- Chọn phòng / hợp đồng --</option>
@@ -49,7 +53,7 @@ export function InvoiceForm({
         </select>
       </div>
 
-      <div className={styles.formField}>
+      {issue ? <input type="hidden" name="loaiPhatSinh" value="BoiThuong" /> : <div className={styles.formField}>
         <label htmlFor="loaiPhatSinh">Phân loại phát sinh</label>
         <select
           id="loaiPhatSinh"
@@ -63,7 +67,7 @@ export function InvoiceForm({
           <option value="PhatViPham">Phạt vi phạm nội quy</option>
           <option value="Khac">Khoản thu phát sinh khác</option>
         </select>
-      </div>
+      </div>}
 
       <div className={styles.formField}>
         <label htmlFor="tenKhoanThu">Tên khoản thu / Diễn giải</label>
@@ -72,18 +76,20 @@ export function InvoiceForm({
           name="tenKhoanThu"
           type="text"
           placeholder="Ví dụ: Bồi thường vỡ gương, Thuê thêm nệm..."
+          defaultValue={issue ? `Chi phí sửa chữa: ${issue.description}` : undefined}
           required
         />
       </div>
 
       <div className={styles.formField}>
-        <label htmlFor="soTien">Số tiền phát sinh (đ)</label>
+        <label htmlFor="soTien">{issue ? "Khách cần thanh toán (đ)" : "Số tiền phát sinh (đ)"}</label>
         <input
           id="soTien"
           name="soTien"
           type="number"
-          step="1000"
-          min="1000"
+          step={issue ? "1" : "1000"}
+          min={issue ? "1" : "1000"}
+          max={issue ? "9999999999" : undefined}
           placeholder="200.000"
           required
         />
@@ -128,7 +134,7 @@ export function InvoiceForm({
         <button
           className={styles.primaryButton}
           type="submit"
-          disabled={pending}
+          disabled={pending || Boolean(issue && state.success)}
         >
           {pending ? (
             <>
@@ -144,7 +150,7 @@ export function InvoiceForm({
 }
 
 export function DeleteInvoiceButton({ maHoaDon }: { maHoaDon: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteInvoice,
     initialState,
   );

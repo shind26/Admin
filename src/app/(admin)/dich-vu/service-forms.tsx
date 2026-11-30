@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { createPortal } from "react-dom";
 import { LoaderCircle, X } from "lucide-react";
 import {
@@ -37,7 +38,7 @@ export function ServiceForm({
   onCancel?: () => void;
 }) {
   const action = mode === "create" ? createService : updateService;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useSafeActionState(action, initialState);
 
   useEffect(() => {
     if (state.success && onSuccess) {
@@ -319,7 +320,7 @@ export function DeleteServiceButton({
   tenDichVu: string;
   readOnly?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteService,
     initialState,
   );
@@ -501,23 +502,28 @@ export function ServiceStatusToggle({
 }) {
   const [pending, setPending] = useState(false);
   const [active, setActive] = useState(dangApDung);
+  const [error, setError] = useState<string | null>(null);
 
   const handleToggle = async () => {
     if (readOnly || pending) return;
     setPending(true);
+    setError(null);
     try {
       const res = await toggleServiceStatus(maDichVu);
       if (!res.error) {
         setActive(!active);
       } else {
-        alert(res.error);
+        setError(res.error);
       }
+    } catch {
+      setError("Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.");
     } finally {
       setPending(false);
     }
   };
 
   return (
+    <span style={{ display: "inline-flex", flexDirection: "column", gap: 6 }}>
     <button
       type="button"
       onClick={handleToggle}
@@ -544,5 +550,7 @@ export function ServiceStatusToggle({
     >
       {pending ? "Đang đổi..." : active ? "Đang áp dụng" : "Không áp dụng"}
     </button>
+    {error && <span role="alert" className={styles.rowError}>{error}</span>}
+    </span>
   );
 }

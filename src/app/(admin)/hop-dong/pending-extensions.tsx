@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import Link from "next/link";
 import { CalendarCheck, FileText, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import type { PendingContractExtension } from "@/lib/queries";
@@ -32,12 +33,12 @@ export function PendingExtensionsQueue({
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  const [approveState, approveAction, approvePending] = useActionState(
+  const [approveState, approveAction, approvePending] = useSafeActionState(
     approveContractExtension,
     initialState,
   );
 
-  const [rejectState, rejectAction, rejectPending] = useActionState(
+  const [rejectState, rejectAction, rejectPending] = useSafeActionState(
     rejectContractExtension,
     initialState,
   );

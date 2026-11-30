@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import {
   forceChangePassword,
@@ -17,7 +18,7 @@ const initialState: PasswordState = { error: null, success: null };
  * Không có lối vào hệ thống ngoài việc đổi mật khẩu hoặc đăng xuất.
  */
 export function ForcePasswordForm({ username }: { username: string }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     forceChangePassword,
     initialState,
   );

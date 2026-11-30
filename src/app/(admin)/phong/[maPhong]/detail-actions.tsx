@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { Pencil, Trash2, X } from "lucide-react";
 import { deleteRoom, type RoomFormState } from "../actions";
 import { RoomForm, type RoomFormData } from "../room-forms";
@@ -99,7 +100,7 @@ export function DeleteRoomDetailButton({
   maPhong: string;
   tenPhong: string;
 }) {
-  const [state, formAction, pending] = useActionState(deleteRoom, initialState);
+  const [state, formAction, pending] = useSafeActionState(deleteRoom, initialState);
 
   return (
     <span className={styles.deleteWrap}>

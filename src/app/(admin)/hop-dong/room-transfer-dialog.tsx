@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import styles from "@/components/business.module.css";
 import dialogStyles from "./room-transfer-dialog.module.css";
 import {
@@ -74,8 +75,8 @@ export function RoomTransferDialog({
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
-  const [state, formAction, pending] = useActionState(approveRoomTransfer, initialTransferState);
-  const [rejectState, rejectAction, rejectPending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(approveRoomTransfer, initialTransferState);
+  const [rejectState, rejectAction, rejectPending] = useSafeActionState(
     rejectRoomTransfer,
     initialTransferState,
   );
@@ -101,8 +102,8 @@ export function RoomTransferDialog({
   const chenhLechTienCoc = tienCocPhongMoi - tienDatCocCu;
 
   // Nghiệm thu số cũ (nếu có)
-  const [tienDienNuocCu, setTienDienNuocCu] = useState<number>(0);
-  const [tienHuHaiCu, setTienHuHaiCu] = useState<number>(0);
+  const [tienDienNuocCu, setTienDienNuocCu] = useState("");
+  const [tienHuHaiCu, setTienHuHaiCu] = useState("");
   const [ghiChu, setGhiChu] = useState<string>("");
 
   const busy = pending || rejectPending;
@@ -186,11 +187,11 @@ export function RoomTransferDialog({
                   <div className={dialogStyles.grid}>
                     <div className={styles.formField}>
                       <label htmlFor={`utilities-${maHopDong}`}>Điện nước phát sinh phòng cũ (đ)</label>
-                      <input id={`utilities-${maHopDong}`} type="number" name="tienDienNuocCu" min={0} step={5000} value={tienDienNuocCu} onChange={(event) => setTienDienNuocCu(Number(event.target.value) || 0)} />
+                      <input id={`utilities-${maHopDong}`} type="number" name="tienDienNuocCu" min={0} step={5000} placeholder="0" value={tienDienNuocCu} onChange={(event) => setTienDienNuocCu(event.target.value)} />
                     </div>
                     <div className={styles.formField}>
                       <label htmlFor={`damage-${maHopDong}`}>Khấu trừ hư hại tài sản (đ)</label>
-                      <input id={`damage-${maHopDong}`} type="number" name="tienHuHaiCu" min={0} step={10000} value={tienHuHaiCu} onChange={(event) => setTienHuHaiCu(Number(event.target.value) || 0)} />
+                      <input id={`damage-${maHopDong}`} type="number" name="tienHuHaiCu" min={0} step={10000} placeholder="0" value={tienHuHaiCu} onChange={(event) => setTienHuHaiCu(event.target.value)} />
                     </div>
                   </div>
                   <dl className={dialogStyles.summary}>

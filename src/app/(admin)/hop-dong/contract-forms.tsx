@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import Link from "next/link";
 import {
   LoaderCircle,
@@ -55,7 +56,7 @@ export function ContractForm({
   tenants: TenantOption[] | { ma_khach: string; ho_ten_khach: string | null; so_dt?: string | null; cccd?: string | null }[];
 }) {
   const action = mode === "create" ? createContract : updateContract;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useSafeActionState(action, initialState);
 
   const [selectedRoom, setSelectedRoom] = useState<string>(contract?.ma_phong ?? "");
   const [giaThue, setGiaThue] = useState<string>(contract?.gia_thue_thoa_thuan ?? "");
@@ -561,7 +562,7 @@ export function DeleteContractButton({
   maHopDong: string;
   tenPhong: string;
 }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteContract,
     initialState,
   );
@@ -652,6 +653,7 @@ export function AddOccupantForm({
         ? { newHoTen, newSoDt, ngayVaoO }
         : { maKhach, ngayVaoO };
 
+    try {
     const res = await addContractOccupant(maHopDong, payload);
     setIsPending(false);
 
@@ -663,6 +665,11 @@ export function AddOccupantForm({
       setMaKhach("");
       setNewHoTen("");
       setNewSoDt("");
+    }
+    } catch {
+      setMessage("Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.");
+    } finally {
+      setIsPending(false);
     }
   };
 
@@ -898,9 +905,13 @@ export function ProvisionOccupantButton({
     }
     setIsPending(true);
     setResult(null);
-    const res = await provisionOccupantAccount(maHopDong, maKhach);
-    setIsPending(false);
-    setResult(res);
+    try {
+      setResult(await provisionOccupantAccount(maHopDong, maKhach));
+    } catch {
+      setResult({ error: "Chưa thể cấp tài khoản. Vui lòng kiểm tra kết nối mạng và thử lại.", success: null });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   const handleCopy = () => {
@@ -1092,17 +1103,26 @@ export function RemoveOccupantButton({
   hoTen: string;
 }) {
   const [isPending, setIsPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleRemove = async () => {
     if (!window.confirm(`Bạn có chắc muốn đánh dấu ${hoTen} đã rời khỏi phòng này?`)) {
       return;
     }
     setIsPending(true);
-    await removeContractOccupant(maHopDong, maKhach);
-    setIsPending(false);
+    setError(null);
+    try {
+      const result = await removeContractOccupant(maHopDong, maKhach);
+      if (result.error) setError(result.error);
+    } catch {
+      setError("Chưa nhận được kết quả. Vui lòng kiểm tra kết nối mạng và thử lại.");
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
+    <span style={{ display: "inline-flex", flexDirection: "column", gap: 6 }}>
     <button
       type="button"
       onClick={handleRemove}
@@ -1118,5 +1138,7 @@ export function RemoveOccupantButton({
     >
       Xóa
     </button>
+    {error && <span role="alert" className={styles.rowError}>{error}</span>}
+    </span>
   );
 }

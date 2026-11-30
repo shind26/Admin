@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle, Copy, Check, ShieldCheck } from "lucide-react";
 import {
   createTenant,
@@ -36,7 +37,7 @@ export function TenantForm({
   tenant?: TenantFormData;
 }) {
   const action = mode === "create" ? createTenant : updateTenant;
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useSafeActionState(action, initialState);
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -317,7 +318,7 @@ export function DeleteTenantButton({
   maKhach: string;
   hoTen: string;
 }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSafeActionState(
     deleteTenant,
     initialState,
   );
