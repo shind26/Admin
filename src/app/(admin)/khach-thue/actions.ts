@@ -4,6 +4,7 @@ import { actionError, ACTION_UNAVAILABLE } from "@/lib/action-errors";
 
 import { revalidatePath } from "next/cache";
 import { getDbPool } from "@/lib/db";
+import { deleteTenantRecord, TenantDeletionError } from "@/lib/tenant-deletion";
 import { assertRoomInScope, assertTenantInScope, assertVehicleInScope } from "@/lib/guards";
 import { vehicleStatus } from "@/lib/business-status";
 import { getCurrentAccount, requireScope } from "@/lib/session";
@@ -227,39 +228,17 @@ export async function deleteTenant(
     if (!maKhach) return { error: "Thiếu mã khách thuê.", success: null };
 
     try {
-      const { rows } = await getDbPool().query<{ related: number }>(
-        `SELECT (
-           EXISTS(SELECT 1 FROM public.hop_dong WHERE ma_khach_dai_dien = $1)
-           OR EXISTS(SELECT 1 FROM public.su_co_bao_tri WHERE ma_khach_bao = $1)
-           OR EXISTS(SELECT 1 FROM public.dang_ky_khach_qua_dem WHERE ma_khach_dang_ky = $1)
-           OR EXISTS(SELECT 1 FROM public.chi_tiet_hop_dong_khach_thue WHERE ma_khach = $1)
-           OR EXISTS(SELECT 1 FROM public.giu_cho WHERE ma_khach = $1)
-         )::int AS related`,
-        [maKhach],
-      );
-      if ((rows[0]?.related ?? 0) === 1) {
-        return {
-          error:
-            "Không thể xóa khách đã có hợp đồng, sự cố, phương tiện hoặc đăng ký lưu trú.",
-          success: null,
-        };
-      }
-
-      const { rowCount } = await getDbPool().query(
-        `DELETE FROM public.khach_thue
-         WHERE ma_khach = $1
-           AND ($2::text IS NULL OR EXISTS (
-             SELECT 1 FROM public.hop_dong hd
-             JOIN public.phong p ON p.ma_phong = hd.ma_phong
-             WHERE hd.ma_khach_dai_dien = public.khach_thue.ma_khach AND p.toa_nha = $2
-           ))`,
-        [maKhach, scope.allBuildings ? null : scope.building],
-      );
-      if (rowCount === 0) return { error: "Không tìm thấy khách thuê.", success: null };
-    } catch {
-      return { error: "Không thể xóa khách thuê. Hãy thử lại.", success: null };
+      await deleteTenantRecord(maKhach, scope);
+    } catch (error) {
+      return {
+        error: error instanceof TenantDeletionError ? error.message : "Không thể xóa khách thuê. Vui lòng tải lại danh sách và thử lại.",
+        success: null,
+      };
     }
 
+    revalidatePath("/hop-dong");
+    revalidatePath("/phong");
+    revalidatePath("/tin-nhan");
     revalidatePath("/khach-thue");
     return { error: null, success: "Đã xóa hồ sơ khách thuê." };
   } catch (error) {

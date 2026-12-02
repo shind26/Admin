@@ -3,6 +3,257 @@
 > **Hệ thống Quản lý Bất động sản Cho thuê (Property Management System - PMS)** chuyên sâu dành cho Ban Quản Lý chuỗi căn hộ, phòng trọ dịch vụ Kiều Giang.  
 > Xây dựng trên nền tảng **Next.js 16 (App Router)**, **React 19**, **TypeScript**, và **PostgreSQL (Supabase)**.
 
+## Thông tin hợp đồng và giá điện nước — ngày 01/12/2026
+
+Thông tin Bên A trên web và bản in/PDF đã được đối chiếu theo app mobile:
+đại diện Trịnh Mỹ Duyên, CCCD/nơi cấp, hotline, tên và địa chỉ cơ sở. Giữ nguyên
+chữ ký đã lưu và dữ liệu riêng của Bên B.
+
+Phần chốt giá điện nước **đã được chủ dự án duyệt và áp dụng SQL lên Supabase
+ngày 01/12/2026; đã bật trên web cục bộ**:
+
+- Migration đã áp dụng: `database/migrations/20261201_001_contract_utility_rates.sql`.
+  Thêm `hop_dong.don_gia_dien`, `hop_dong.don_gia_nuoc` và ràng buộc giá hợp lệ.
+  Chốt bốn hợp đồng `HD001`, `HD_GH01`, `HD83D2F279`, `HDEFED743F` ở điện
+  3.500 đ/kWh, nước 20.000 đ/m³ theo xác nhận của chủ dự án. Không ghi đè giá
+  khác đã có; không sửa hóa đơn, kỳ chỉ số hoặc bảng dịch vụ.
+- `CONTRACT_RATES_ENABLED=true` trong `.env.local`. File cấu hình mẫu vẫn mặc
+  định `false` để tránh bật ở môi trường chưa áp dụng SQL. Các bản triển khai
+  khác cần cập nhật cấu hình và khởi động lại riêng; việc này chưa được thực hiện.
+- Đã đối chiếu trước/sau trong giao dịch: hóa đơn, chi tiết hóa đơn, phiếu thu,
+  kỳ chỉ số, chi tiết dịch vụ, bảng dịch vụ, thông tin hợp đồng ngoài hai cột
+  mới và quyền/RLS các bảng giữ nguyên. Không tạo hợp đồng/hóa đơn thử.
+- Khi bật: hai luồng tạo hợp đồng trên web chốt giá danh mục ngay trong cùng
+  giao dịch. Sửa giá danh mục chỉ ảnh hưởng hợp đồng tạo sau đó; không có trường
+  sửa giá điện/nước trong trình sửa hợp đồng. Hóa đơn điện nước, cập nhật kỳ,
+  thanh lý và thông tin giá trên hợp đồng cùng dùng hai giá đã chốt.
+- Hợp đồng thiếu giá bị chặn tính tiền, không tự lấy giá danh mục hoặc giá dự
+  phòng. Không tự điều chỉnh giá hợp đồng khi gia hạn/chuyển phòng. Mọi thay đổi
+  giá đã thỏa thuận cần một quy trình được hai bên chấp thuận riêng.
+- Sau đó chủ dự án đã yêu cầu cập nhật app mobile: model hợp đồng, điện nước,
+  thông tin chuyển phòng, hợp đồng/PDF và phụ lục đã đọc hai giá của hợp đồng.
+  Không dùng giá danh mục hoặc giá cố định để thay giá thiếu; thiếu giá hiển thị
+  thông báo tiếng Việt, chặn tính tiền/xuất PDF cần giá và cho phép tải lại.
+  Hóa đơn lịch sử tiếp tục đọc số tiền/chi tiết đã lưu. Không sửa Supabase thêm.
+- Đã qua 23 kiểm thử model/tính tiền/giao diện với HTTP giả lập; phân tích Flutter
+  không có lỗi (còn các cảnh báo/lưu ý cũ). Đã build/cài/mở bản debug trên Android
+  Pixel 4 API 30. Không đăng nhập hoặc tạo dữ liệu thử trên Supabase. File thử và
+  ảnh kiểm tra tạm đã dọn; bản APK nằm trong thư mục build của dự án mobile.
+
+## Xử lý cọc giữ chỗ
+
+Theo yêu cầu ngày 02/12/2026, đã hủy phần chuẩn bị lịch tự động mất cọc; SQL
+chưa từng được áp dụng lên Supabase. Cọc đã nhận chỉ được xử lý bằng thao tác
+Tịch thu/Hoàn cọc của quản trị, kể cả khi đã quá ngày giữ chỗ. Đã bỏ cả nhánh tự
+mất cọc khi mở web trước đây; phòng có phiếu đã nhận cọc không tự mở do quá hạn.
+Phiếu QR chưa thanh toán vẫn hết hạn theo thời gian thanh toán như trước.
+Giữ các kiểm tra thủ công để không mở nhầm phòng đang thuê/còn phiếu khác.
+
+## Xóa khách chỉ có phiếu cọc đã hủy
+
+- Mã web cho phép xóa hồ sơ không có hợp đồng, sự cố, phương tiện hoặc đăng ký
+  khách qua đêm, nếu tất cả phiếu giữ chỗ của khách đều đã hủy.
+- Giữ phiếu cọc, số tiền và ghi chú; bổ sung tên, số điện thoại, mã khách vào ghi chú
+  lịch sử trước khi tách liên kết và xóa hồ sơ, trong cùng một giao dịch.
+- Quản lý chỉ xóa khách có phiếu thuộc tòa được giao; hồ sơ có phiếu ở nhiều tòa
+  cần Admin xử lý. Không xóa tài khoản app hoặc lịch sử nhắn tin.
+- Migration `20261202_001_delete_tenant_cancelled_deposit.sql` đã được chủ dự án
+  phê duyệt và áp dụng lên Supabase ngày 02/12/2026: cho phép `giu_cho.ma_khach`
+  rỗng chỉ khi phiếu đã hủy. Đã xác minh constraint có hiệu lực, khóa ngoại giữ nguyên,
+  số dòng và dấu kiểm tra toàn bộ dữ liệu khách/phiếu cọc không đổi trước/sau.
+  Nếu một môi trường khác chưa kích hoạt, thao tác dừng an toàn và báo tiếng Việt;
+  không tự chạy migration.
+- Đạt 20 ca PostgreSQL cục bộ, gồm giữ lịch sử, chặn liên kết còn hiệu lực,
+  giới hạn tòa và hoàn tác khi lỗi. Dữ liệu thật chưa bị sửa/xóa trong đợt này.
+
+## Sửa lịch sử phiếu thu trên mobile
+
+- Đã bỏ việc tự xóa hoặc loại phiếu thu theo số lượng/số tiền khi mở lịch sử hóa đơn.
+  Giữ tất cả phiếu, kể cả đang chờ hoặc đã hủy; không dùng số phiếu để suy ra số đợt.
+- Chỉ cộng tiền từ trạng thái đã xác nhận, đã khớp lệnh hoặc đã thanh toán.
+  Số thu vượt được hiển thị để đối chiếu; không cắt tổng hoặc xóa chứng từ.
+- Xem biên lai từ lịch sử sử dụng chế độ chỉ đọc, không tự tạo lại phiếu thu.
+  Bộ lọc và nhãn hoàn tất dùng cùng cách tính; phiếu chờ/hủy hiện đúng trạng thái.
+- Đạt 10 ca kiểm thử Flutter với Supabase giả: giữ đủ ba phiếu, hai phiếu cùng số tiền,
+  thu vượt, phiếu xác nhận trên hóa đơn chưa cập nhật, phiếu chờ/hủy, ba trạng thái
+  thu hợp lệ và xem lại biên lai không phát sinh lệnh ghi. Không sửa Supabase thật
+  hoặc thay đổi lựa chọn thanh toán tối đa hai đợt trong bản sửa này.
+
+## Sửa xử lý CCCD trùng trên mobile
+
+- Bỏ thao tác xóa CCCD trên hồ sơ khác tại bàn giao và chỉnh sửa hồ sơ. Kiểm tra
+  CCCD trước khi tải ảnh/lưu ở cả ba màn hình: bàn giao, chỉnh sửa hồ sơ, cập nhật
+  thông tin cá nhân. Khi trùng, dừng và yêu cầu kiểm tra hoặc liên hệ quản lý;
+  không chuyển CCCD, không tự hợp nhất hoặc xóa thông tin khách khác.
+- Dùng chung hàm kiểm tra/lưu hồ sơ. Vẫn cho giữ CCCD của chính hồ sơ hiện tại;
+  lệnh cập nhật giới hạn đúng mã khách, dừng nếu hồ sơ không tồn tại. Lỗi UNIQUE
+  khi lưu đồng thời được báo tiếng Việt; không thử xóa hồ sơ xung đột rồi lưu lại.
+- Đã xác minh chỉ đọc Supabase có sẵn `khach_thue_cccd_key UNIQUE (cccd)`;
+  không cần migration. Đạt 13 kiểm thử với máy chủ giả, có đủ ba màn hình,
+  tự giữ CCCD, xung đột đồng thời, thiếu hồ sơ và lỗi mạng. Không sửa dữ liệu
+  hoặc cấu trúc Supabase trong đợt này.
+
+## Sửa tìm hợp đồng trên mobile
+
+- Bỏ việc tự lấy `HD001` khi không tìm thấy hợp đồng, cùng các mã hợp đồng thay thế
+  trong màn hình chi tiết/chữ ký/PDF. `HD001` vẫn mở bình thường nếu thuộc khách.
+- Tìm theo hồ sơ của tài khoản đang đăng nhập và liên kết đại diện/người ở cùng.
+  Mã truyền vào cũng phải thuộc khách; không dùng mã đó để tải thẳng dữ liệu ngoài phạm vi.
+  Khi không truyền mã, ưu tiên hợp đồng còn hiệu lực rồi đến hợp đồng gần nhất của khách.
+- Thiếu hồ sơ/hợp đồng dừng trước khi tải chi tiết, phụ lục hoặc chữ ký. Lỗi mạng
+  hiện thông báo tiếng Việt; không quay sang hợp đồng mẫu. Đổi tài khoản/trạng thái
+  làm mất màn hình dữ liệu cũ và không hiển thị phản hồi muộn của tài khoản trước.
+- Đạt 18 kiểm thử tra cứu/giao diện bằng Supabase giả, có cả hợp đồng `HD001` hợp lệ,
+  mã của người khác, người ở cùng, nhiều hồ sơ liên kết, lỗi mạng và đổi tài khoản.
+  Không sửa dữ liệu hay cấu trúc Supabase. Đây là kiểm soát luồng đọc trong app;
+  không thay thế việc sửa RLS/phân quyền dữ liệu máy chủ đã được ghi nhận riêng.
+
+## Sửa thanh toán ghi nhầm chỉ số điện nước trên mobile
+
+- Bỏ việc lấy bản ghi chỉ số mới nhất toàn hệ thống rồi cập nhật cố định vào phòng
+  `P203` sau thanh toán. Luồng thanh toán không đọc/ghi bảng chỉ số hoặc bảng phòng;
+  vẫn ghi nhận hóa đơn và phiếu thu như trước.
+- Đạt 5 kiểm thử giao diện với máy chủ giả: thanh toán toàn bộ cho `P303`, `P101`,
+  `P203`, đợt đầu và phần còn lại. Xác minh đúng hóa đơn, số tiền, trạng thái và
+  chỉ số mọi phòng giữ nguyên. Không sửa dữ liệu hay cấu trúc Supabase.
+
+## Nhắn tin văn bản — web quản trị và app khách
+
+Trang `/tin-nhan` và API `/api/messages` dành cho quản trị; app khách dùng API
+`/api/mobile/messages`. Chỉ hỗ trợ văn bản tối đa 2.000 ký tự, chưa có ảnh, file
+hoặc thông báo đẩy.
+
+### Kết nối app khách (02/12/2026)
+
+- App: Trang chủ → Lối tắt → **Tin nhắn với quản lý**. Mỗi khách chỉ thấy hội thoại
+  của chính mình, tách theo tòa. Chọn tòa để bắt đầu, kể cả khi chưa có tin nhắn.
+- Không có form mật khẩu riêng trong màn hình chat. Sau khi đăng nhập app bằng
+  mật khẩu, app tạo phiên chat trong nền bằng chính lần nhập đó (tối đa 8 giây,
+  không chặn đăng nhập app). Mở chat chờ tác vụ này nếu còn đang chạy. Backend
+  vẫn kiểm tra mật khẩu, vai trò khách, trạng thái hoạt động và đổi mật khẩu ban đầu.
+  Đổi mật khẩu trong app cũng làm mới phiên chat bằng mật khẩu vừa nhập;
+  không lưu mật khẩu/hash. Phiên nhớ đăng nhập dùng refresh token bảo mật.
+  Phiên cũ chưa có token, token hết hạn hoặc bị thu hồi sẽ chuyển tới đăng nhập
+  app, không yêu cầu mật khẩu trong chat. Luồng OTP hiện tại chưa có chứng thực
+  OTP phía API chat; OTP chỉ dùng lại được token chat đã xác thực trước đó,
+  nếu không cần đăng nhập app bằng mật khẩu. Không cấp token từ mã tài khoản đơn thuần.
+  Đạt 14 ca kiểm thử Flutter cục bộ về đăng nhập một lần, khôi phục phiên, đổi
+  tài khoản/đăng xuất khi đang xác thực, mở chat trực tiếp và xử lý lỗi máy chủ.
+- Chat nhận ba vai trò khách đang tồn tại: `KhachThue`, `Đại diện hợp đồng`,
+  `Thành viên ở cùng`. Hai nhãn sau được app ghi khi bàn giao. Mobile, danh sách
+  khách của quản trị và API dùng cùng phạm vi vai trò; bên gửi là khách được ghi
+  chuẩn `KhachThue` trong bảng tin nhắn. Vẫn kiểm tra chủ hội thoại, trạng thái
+  hoạt động và mật khẩu ở máy chủ; không đổi vai trò hoặc dữ liệu tài khoản.
+  Bản sửa đã đạt 20 ca API/PostgreSQL và 10 ca model/giao diện Flutter cục bộ.
+- Kiểm tra vận hành sau phản ánh lỗi: tiến trình `next dev` cũ giữ mã khác nhau
+  giữa route cấp phiên và route tải hội thoại. Đã tái hiện session trả 403 cho hai
+  vai trò sau bàn giao trong khi inbox trả 200. Khởi động lại máy chủ cục bộ đã
+  đồng bộ mã; 7 kiểm tra trực tiếp đạt (session/inbox cho cả ba vai trò và chặn
+  truy cập chưa đăng nhập). Không ghi dữ liệu Supabase. Sau thay đổi xác thực,
+  cần kiểm tra các route trên máy chủ đang chạy, không chỉ build và kiểm thử giả lập.
+- Access token hạn 1 giờ, refresh token hạn 7 ngày, có chữ ký riêng theo mục đích;
+  mỗi yêu cầu kiểm tra lại tài khoản và dấu mật khẩu. Khóa tài khoản, đổi mật khẩu
+  hoặc đổi vai trò sẽ chặn phiên cũ. Không đưa mật khẩu/hash vào phản hồi hoặc
+  bộ nhớ phiên. Nếu bật ghi nhớ đăng nhập, token lưu bằng `flutter_secure_storage`;
+  nếu không, chỉ giữ trong RAM. Đăng xuất xóa phiên chat và bản nháp.
+- Danh sách tự cập nhật khoảng 10 giây, hội thoại khoảng 5 giây khi app hiển thị.
+  Có phân trang, số chưa đọc, gửi lại cùng UUID để tránh trùng tin, và giữ bản nháp/
+  tin chờ gửi trong RAM. Chưa có hàng đợi gửi nền hoặc lưu nháp qua lần tắt app.
+- Cần bật cả `MESSAGING_ENABLED=true` và `MOBILE_MESSAGING_ENABLED=true` ở máy chủ.
+  Đã bật trong `.env.local` của máy phát triển; cấu hình mẫu vẫn tắt mặc định.
+  Android emulator debug dùng `http://10.0.2.2:3000`; máy chủ web cần đang chạy.
+  Khi triển khai thật, build app với
+  `--dart-define=MESSAGING_API_URL=https://<ten-mien-web-quan-tri>`.
+  Bản release yêu cầu HTTPS; địa chỉ localhost không dùng được trên điện thoại ngoài máy phát triển.
+- Dùng nguyên schema `messaging` hiện có. Đợt tích hợp mobile không chạy migration,
+  sửa quyền hoặc tạo dữ liệu thử trên Supabase. Kiểm thử dùng PostgreSQL trong RAM
+  và HTTP giả: 18 ca backend và 13 ca Flutter đạt; bản debug đã cài và chạy trên Pixel 4 (Android 11).
+
+- **Đã được chủ dự án phê duyệt và áp dụng SQL lên Supabase ngày 30/11/2026.**
+  Khi tạo xong, cả bốn bảng đều trống; đã xác minh RLS và quyền chặn client trực tiếp. Metadata
+  bảng/quyền của `public`, `auth`, `storage` được đối chiếu trước/sau và giữ nguyên.
+  Lần tạo cấu trúc không tạo tài khoản hoặc dữ liệu chat. Lần kiểm thử gửi tin thật
+  sau đó được chủ dự án duyệt riêng và đã xóa sạch toàn bộ dữ liệu thử.
+  Mọi thay đổi Supabase tiếp theo vẫn phải được chủ dự án phê duyệt trước.
+- File đã áp dụng: `database/migrations/20261130_001_private_messaging.sql`.
+  File chỉ tạo schema riêng `messaging` và bốn bảng `threads`, `messages`, `reads`,
+  `send_limits`, cùng index/quyền trong schema đó. Không sửa dữ liệu hay quyền của
+  các bảng nghiệp vụ hiện có trong `public`, `auth` hoặc `storage`.
+- `MESSAGING_ENABLED=false` là mặc định trong file cấu hình mẫu. Theo yêu cầu bật
+  web ngày 30/11/2026, `.env.local` trên máy phát triển đã đặt `MESSAGING_ENABLED=true`;
+  các biến khác giữ nguyên. Web đã bật và kiểm tra tại `http://127.0.0.1:3000/tin-nhan`.
+  Việc này không tự bật chức năng trên một bản triển khai/hosting khác.
+- Client không đọc/ghi trực tiếp bảng chat. Backend dùng kết nối PostgreSQL riêng,
+  kiểm tra phiên quản trị đang hoạt động, yêu cầu đã đổi mật khẩu và giới hạn tòa ở
+  từng API. Quản lý chưa gán tòa bị chặn; Admin được xem tất cả. Schema mới bật RLS,
+  không cấp policy hoặc quyền cho `anon`/`authenticated`; không thêm schema này vào
+  danh sách Exposed schemas của Supabase Data API.
+- Mỗi khách có một cuộc trò chuyện trong mỗi tòa. Chuyển sang tòa khác tạo luồng
+  riêng, không chuyển lịch sử tòa cũ cho khách mới hoặc quản lý tòa khác.
+- Danh sách bên trái hiện sẵn khách thuê trong phạm vi quản lý, kể cả chưa có hội
+  thoại, khách cũ hoặc chưa có tài khoản ứng dụng. Khách có hợp đồng ở nhiều tòa
+  hiện riêng tại từng tòa, ưu tiên phòng đang ở rồi đến hợp đồng gần nhất trong
+  tòa đó; Admin xem cả khách chưa gán phòng. Khách chưa
+  có tài khoản hoặc chưa xác định được tòa vẫn hiện cùng lý do chưa thể nhắn.
+  Tải danh sách chỉ đọc dữ liệu, không tạo hội thoại hàng loạt. Chọn khách có tài
+  khoản sẽ mở lại hội thoại có sẵn hoặc tạo một hội thoại để bắt đầu nhập tin.
+  Tin gần nhất lên trước; khách chưa có tin sắp theo tên, có tìm kiếm và phân trang.
+- Mỗi nhân viên có mốc đã đọc riêng. Tải lịch sử 50 tin/lần; tự tải tin mới khoảng
+  5 giây, danh sách khoảng 10 giây khi trang hiển thị và có mạng. Không mở Realtime
+  publication/channel hoặc thêm cấu hình Supabase trong giai đoạn này.
+- Gửi lại dùng cùng UUID, lưu nguyên tử với con trỏ tin cuối; giới hạn 30 tin/phút
+  cho một tài khoản trên mọi cuộc trò chuyện. POST kiểm tra Origin và kích thước JSON.
+  Nội dung hiển thị dạng văn bản thuần, không chạy HTML. Tin gửi lỗi và bản nháp chỉ
+  giữ trong bộ nhớ trang, mất khi đóng/tải lại trang; chưa lưu nội dung vào localStorage.
+- Bản web chỉ gửi với vai trò Admin/QuanLy. Mobile dùng API xác thực Bearer riêng;
+  không mở API quản trị cho tài khoản khách hoặc khóa công khai.
+- Máy chủ kiểm tra lại tài khoản khách trước khi lưu tin mới. Nếu tài khoản bị
+  xóa hoặc đổi vai trò, tin mới bị từ chối; tin cũ vẫn giữ để tra cứu.
+- Các yêu cầu tải tin/danh sách hết thời gian chờ sau 15 giây, gửi tin sau 30 giây,
+  kể cả khi có tín hiệu hủy lúc chuyển cuộc trò chuyện. Tải tin tự thử lại ở kỳ
+  cập nhật tiếp theo và hiển thị thông báo tiếng Việt khi kết nối chậm.
+
+**Phạm vi hiện tại:** chủ dự án yêu cầu chỉ làm nhắn tin, chưa xử lý các lỗi khác.
+Phần này không thay đổi cơ chế đăng nhập hoặc quyền các bảng `public` đã có; những
+giới hạn bảo mật đã ghi nhận vẫn tồn tại. Lần phê duyệt SQL này chỉ tạo cấu trúc chat,
+chưa bật chức năng. Sau đó chủ dự án đã yêu cầu bật và kiểm tra web; cờ ở web cục bộ
+đã bật. Chủ dự án đã duyệt riêng việc tạo 1 hội thoại và 2 tin thử rồi xóa sạch.
+Những thay đổi Supabase hoặc đợt tạo dữ liệu thử khác vẫn cần được duyệt trước.
+
+Trình tự công việc: (1) xác thực/quyền và SQL cục bộ → (2) giao diện web →
+(3) gửi/nhận và chưa đọc → (4) kiểm thử cục bộ/dọn file thử → phê duyệt và tạo cấu
+trúc Supabase (đã xong) → bật web và kiểm tra chỉ đọc (đã xong) → kiểm thử gửi/lưu
+tin thật và xóa dữ liệu tạm (đã xong) → tích hợp mobile (đã hoàn thành kiểm thử cục bộ ngày 02/12/2026).
+
+Kiểm thử cục bộ ngày 30/11/2026: 40 ca PostgreSQL/API/phân quyền, 10 ca phiên web
+và chữ ký HMAC, 19 ca trình duyệt trên bản production với PostgreSQL/tài khoản giả.
+Đã kiểm tra gửi lại khi mất phản hồi không tạo trùng, không bỏ sót tin khách khi đang
+gửi, lịch sử phân trang, mất mạng, nội dung giống HTML được hiện như chữ, dark mode,
+laptop/tablet/mobile và thông báo hết phiên. Đã kiểm tra cấu trúc/quyền trên Supabase
+thật sau khi tạo bảng. Ở thời điểm 30/11 chưa tích hợp mobile;
+đợt kiểm thử mobile ngày 02/12 được ghi riêng ở trên.
+Không giữ lại tài khoản/dữ liệu/file thử của bộ kiểm thử cục bộ.
+
+Kiểm tra web đã bật với tài khoản admin thật: 11 kiểm tra chỉ đọc đạt, gồm API hộp
+thư/danh sách khách, lọc chưa đọc, tìm kiếm, chặn chưa đăng nhập, phản hồi lỗi hợp lệ,
+hộp thoại chọn khách, dark mode và màn hình nhỏ. Có 2 khách đủ điều kiện theo truy
+vấn hiện tại. Đã đối chiếu cả bốn bảng chat trước/sau: không thêm dòng dữ liệu.
+Sau khi được duyệt, đã tạo 1 hội thoại, gửi 2 tin từ web, xác nhận lưu trong Supabase
+và tải lại lịch sử thành công. Đã xóa hội thoại, tin nhắn, mốc đã đọc và bộ đếm thử.
+Ba kiểm tra cuối xác nhận web/API trở về trạng thái sạch, cả bốn bảng chat có 0 dòng
+và trang không có lỗi JavaScript. Không thay đổi dữ liệu nghiệp vụ cũ.
+Đang chạy bản production cục bộ; lớp công cụ phát triển Next.js từng che thao tác
+trong lượt chạy dev, nên các kiểm tra giao diện thật được hoàn tất trên production.
+
+Cập nhật danh sách khách: 18 kiểm tra PostgreSQL giả về khách chưa có hội thoại,
+khách cũ/chưa có app, phân tòa, chuyển phòng, phân trang và tái sử dụng hội thoại;
+9 kiểm tra trình duyệt trên web thật (5 khách hiện tại), các thao tác ghi được mô
+phỏng. Đã đối chiếu bốn bảng chat trước/sau và giữ nguyên dữ liệu. Không áp dụng
+SQL mới, không tạo dữ liệu thử trên Supabase trong lần cập nhật này.
+
+Lượt build cũng báo cảnh báo bảo mật cho Next.js 16.4.2. Chưa nâng cấp thư viện trong
+phạm vi này; cần xác minh bản vá tương thích trước khi phát hành ra môi trường thật.
+
 ---
 
 ## 📋 Mục lục
@@ -207,13 +458,10 @@ Toàn bộ các trang nghiệp vụ đều được bọc bên trong layout qu�
 ### 4. Thư mục `scripts` (Công cụ DB & Migration)
 
 - **`check-db.mjs`**: Kiểm tra kết nối tới Database qua biến môi trường.
-- **`check-scope.mjs`**: Kiểm tra phân quyền truy cập theo từng chi nhánh/tòa nhà.
-- **`inspect-managers.mjs`**: Liệt kê danh sách các tài khoản Admin & Quản lý hiện có.
 - **`migrate-thong-bao.mjs`**: Migration tạo bảng `public.thong_bao` cho trung tâm thông báo cư dân.
 - **`migrate-taisan.mjs`**: Migration chuẩn hóa bảng `public.tai_san` phục vụ bàn giao thiết bị phòng.
 - **`migrate-loai-phong.mjs`**: Migration bổ sung thông tin tiện ích và loại phòng.
 - **`migrate-room-meters.mjs`**: Migration bổ sung cột `chi_so_dien`, `chi_so_nuoc`, `ngay_cap_nhat_chi_so` vào bảng `public.phong` và đồng bộ số đo ban đầu từ kỳ ghi gần nhất.
-- **`toggle-first-login.mjs`**: Bật/tắt cờ `da_doi_mat_khau` cho tài khoản khi cần kiểm thử luồng đổi mật khẩu lần đầu.
 
 ---
 
@@ -305,13 +553,10 @@ flowchart TD
 ### 4. Thư mục `scripts` (Công cụ DB & Migration)
 
 - **`check-db.mjs`**: Kiểm tra kết nối tới Database qua biến môi trường.
-- **`check-scope.mjs`**: Kiểm tra phân quyền truy cập theo từng chi nhánh/tòa nhà.
-- **`inspect-managers.mjs`**: Liệt kê danh sách các tài khoản Admin & Quản lý hiện có.
 - **`migrate-thong-bao.mjs`**: Migration tạo bảng `public.thong_bao` cho trung tâm thông báo cư dân.
 - **`migrate-taisan.mjs`**: Migration chuẩn hóa bảng `public.tai_san` phục vụ bàn giao thiết bị phòng.
 - **`migrate-loai-phong.mjs`**: Migration bổ sung thông tin tiện ích và loại phòng.
 - **`migrate-room-meters.mjs`**: Migration bổ sung cột `chi_so_dien`, `chi_so_nuoc`, `ngay_cap_nhat_chi_so` vào bảng `public.phong` và đồng bộ số đo ban đầu từ kỳ ghi gần nhất.
-- **`toggle-first-login.mjs`**: Bật/tắt cờ `da_doi_mat_khau` cho tài khoản khi cần kiểm thử luồng đổi mật khẩu lần đầu.
 
 ---
 

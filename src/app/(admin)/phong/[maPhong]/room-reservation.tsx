@@ -96,7 +96,14 @@ export function RoomReservationManager({
 
   // Cancel reservation states
   const [cancelState, cancelAction, cancelPending] = useSafeActionState(
-    cancelReservation,
+    async (previous: ReservationFormState, formData: FormData) => {
+      const result = await cancelReservation(previous, formData);
+      if (result.success) {
+        setOpenCancelModal(false);
+        router.refresh();
+      }
+      return result;
+    },
     initialResState,
   );
   const [xuLyTienCoc, setXuLyTienCoc] = useState<"TichThu" | "HoanLai">("TichThu");
@@ -751,11 +758,7 @@ export function RoomReservationManager({
             </div>
 
             <form
-              action={async (formData) => {
-                await cancelAction(formData);
-                setOpenCancelModal(false);
-                router.refresh();
-              }}
+              action={cancelAction}
               style={{ padding: 20 }}
             >
               <input type="hidden" name="maGiuCho" value={reservation.ma_giu_cho} />

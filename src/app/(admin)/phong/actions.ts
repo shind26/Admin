@@ -1,4 +1,6 @@
 "use server";
+import { captureContractUtilityRates } from "@/lib/contract-rates";
+import { PAID_HOLD_STATUSES, lockReservationRoom, releaseReservationRoom } from "@/lib/reservation-lifecycle";
 
 import { actionError, ACTION_UNAVAILABLE } from "@/lib/action-errors";
 
@@ -496,6 +498,7 @@ export async function confirmReservationPayment(
 
     try {
       await client.query("BEGIN");
+      await lockReservationRoom(client, maPhong);
 
       const { rows: gcRows } = await client.query<{
         trang_thai: string;
@@ -513,7 +516,7 @@ export async function confirmReservationPayment(
       }
 
       const gc = gcRows[0];
-      if (gc.trang_thai !== "ChoThanhToan") {
+      if (!["ChoThanhToan", "Chờ thanh toán"].includes(gc.trang_thai)) {
         await client.query("ROLLBACK");
         return {
           error: "Phiếu giữ chỗ này không còn chờ xác nhận thanh toán. Vui lòng tải lại danh sách.",
@@ -581,6 +584,7 @@ export async function expireOrCancelHold(
 
     try {
       await client.query("BEGIN");
+      await lockReservationRoom(client, maPhong);
 
       const { rows: gcRows } = await client.query<{ trang_thai: string }>(
         `SELECT trang_thai FROM public.giu_cho WHERE ma_giu_cho = $1 AND ma_phong = $2 FOR UPDATE`,
@@ -595,7 +599,11 @@ export async function expireOrCancelHold(
         "Đang giữ",
         "Chờ thanh toán",
       ];
-      if (gcRows.length > 0 && validHoldStatuses.includes(gcRows[0].trang_thai)) {
+      if (!gcRows.length || !validHoldStatuses.includes(gcRows[0].trang_thai)) {
+        await client.query("ROLLBACK");
+        return { error: "Phiếu giữ chỗ đã được xử lý. Vui lòng tải lại danh sách.", success: null };
+      }
+      if (gcRows.length > 0) {
         await client.query(
           `UPDATE public.giu_cho
            SET trang_thai = 'DaHuy',
@@ -604,10 +612,7 @@ export async function expireOrCancelHold(
           [maGiuCho, `[${reason}]`],
         );
 
-        await client.query(
-          `UPDATE public.phong SET trang_thai = 'Trống' WHERE ma_phong = $1`,
-          [maPhong],
-        );
+        await releaseReservationRoom(client, maPhong);
       }
 
       await client.query("COMMIT");
@@ -625,7 +630,7 @@ export async function expireOrCancelHold(
 
     return {
       error: null,
-      success: `Đã mở khóa phòng ${maPhong} về trạng thái Trống.`,
+      success: "Đã hủy phiếu giữ chỗ và cập nhật trạng thái phòng phù hợp.",
     };
   } catch (error) {
     return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
@@ -652,6 +657,8 @@ export async function cancelReservation(
       return { error: "Thiếu thông tin phiếu giữ chỗ cần hủy.", success: null };
     }
 
+    if (!["TichThu", "HoanLai"].includes(xuLyTienCoc)) return { error: "Vui lòng chọn cách xử lý tiền cọc hợp lệ.", success: null };
+
     const roomGuard = await assertRoomInScope(maPhong, scope);
     if (roomGuard) return { error: roomGuard, success: null };
 
@@ -659,12 +666,14 @@ export async function cancelReservation(
 
     try {
       await client.query("BEGIN");
+      await lockReservationRoom(client, maPhong);
 
       const { rows: gcRows } = await client.query<{
         trang_thai: string;
+        ma_khach: string | null;
         so_tien_the_chan: string;
       }>(
-        "SELECT trang_thai, so_tien_the_chan::text AS so_tien_the_chan FROM public.giu_cho WHERE ma_giu_cho = $1 AND ma_phong = $2 FOR UPDATE",
+        "SELECT trang_thai, ma_khach, so_tien_the_chan::text AS so_tien_the_chan FROM public.giu_cho WHERE ma_giu_cho = $1 AND ma_phong = $2 FOR UPDATE",
         [maGiuCho, maPhong],
       );
 
@@ -673,7 +682,7 @@ export async function cancelReservation(
         return { error: "Phiếu giữ chỗ không tồn tại.", success: null };
       }
 
-      if (!Number.isFinite(soTienHoanLai) || soTienHoanLai < 0 || soTienHoanLai > Number(gcRows[0].so_tien_the_chan)) {
+      if (xuLyTienCoc === "HoanLai" && (!Number.isFinite(soTienHoanLai) || soTienHoanLai < 0 || soTienHoanLai > Number(gcRows[0].so_tien_the_chan))) {
         await client.query("ROLLBACK");
         return { error: "Số tiền hoàn phải từ 0 đến số tiền cọc đã nhận.", success: null };
       }
@@ -694,29 +703,33 @@ export async function cancelReservation(
         };
       }
 
-      const xuLyNote =
-        xuLyTienCoc === "TichThu"
-          ? `[Khách bỏ cọc - Tịch thu toàn bộ ${Number(gcRows[0].so_tien_the_chan).toLocaleString("vi-VN")} đ]`
-          : `[Hoàn lại cọc: ${soTienHoanLai.toLocaleString("vi-VN")} đ]`;
-
-      const fullNote = [lyDoHuy ? `Lý do: ${lyDoHuy}` : null, xuLyNote]
-        .filter(Boolean)
-        .join(" | ");
-
-      // 1. Cập nhật phiếu giữ chỗ thành DaHuy
-      await client.query(
-        `UPDATE public.giu_cho
-         SET trang_thai = 'DaHuy',
-             ghi_chu = COALESCE(ghi_chu || ' - ', '') || $2
-         WHERE ma_giu_cho = $1`,
-        [maGiuCho, fullNote],
+      const hold = gcRows[0];
+      const paid = PAID_HOLD_STATUSES.includes(hold.trang_thai);
+      const deposit = Number(hold.so_tien_the_chan);
+      if (!Number.isFinite(deposit) || deposit < 0 || (!paid && xuLyTienCoc === "HoanLai" && soTienHoanLai > 0)) {
+        await client.query("ROLLBACK");
+        return { error: "Chưa xác nhận số tiền cọc đã nhận. Vui lòng kiểm tra phiếu giữ chỗ.", success: null };
+      }
+      const { rows: linkedContracts } = await client.query(
+        `SELECT 1 FROM public.hop_dong WHERE ma_phong=$1 AND ma_khach_dai_dien=$2
+         AND trang_thai::text IN ('Còn hạn','Đang thuê','Chờ TL','Chờ thanh lý') LIMIT 1`,
+        [maPhong, hold.ma_khach],
       );
-
-      // 2. Mở khóa phòng về trạng thái 'Trống'
+      if (linkedContracts.length) {
+        await client.query("ROLLBACK");
+        return { error: "Khách đã có hợp đồng hiệu lực tại phòng này. Vui lòng kiểm tra hợp đồng trước khi xử lý cọc.", success: null };
+      }
+      const forfeited = paid && deposit > 0 && xuLyTienCoc === "TichThu";
+      const xuLyNote = !paid ? "[Hủy giữ chỗ - Chưa nhận tiền cọc]"
+        : forfeited ? `[Khách chủ động bỏ cọc - Tịch thu ${deposit.toLocaleString("vi-VN")} đ]`
+        : `[Hoàn lại cọc: ${soTienHoanLai.toLocaleString("vi-VN")} đ]`;
+      const fullNote = [lyDoHuy ? `Lý do: ${lyDoHuy}` : null, xuLyNote].filter(Boolean).join(" | ");
       await client.query(
-        "UPDATE public.phong SET trang_thai = 'Trống' WHERE ma_phong = $1",
-        [maPhong],
+        `UPDATE public.giu_cho SET trang_thai=$3,expires_at=NULL,
+         ghi_chu=COALESCE(ghi_chu || ' - ', '') || $2 WHERE ma_giu_cho=$1`,
+        [maGiuCho, fullNote, "DaHuy"],
       );
+      await releaseReservationRoom(client, maPhong);
 
       await client.query("COMMIT");
     } catch (err) {
@@ -736,7 +749,7 @@ export async function cancelReservation(
 
     return {
       error: null,
-      success: `Đã hủy phiếu giữ chỗ ${maGiuCho} và mở khóa phòng ${maPhong} về trạng thái Trống.`,
+      success: `Đã xử lý phiếu giữ chỗ ${maGiuCho} và cập nhật trạng thái phòng phù hợp.`,
     };
   } catch (error) {
     return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
@@ -788,6 +801,7 @@ export async function convertReservationToContract(
 
     try {
       await client.query("BEGIN");
+      await lockReservationRoom(client, maPhong);
 
       // 1. Khóa và kiểm tra phiếu giữ chỗ
       const { rows: gcRows } = await client.query<{
@@ -871,6 +885,8 @@ export async function convertReservationToContract(
           chuKyThuTien,
         ],
       );
+
+      await captureContractUtilityRates(client, maHopDong);
 
       // 6. Gắn người đại diện vào chi tiết hợp đồng
       await client.query(

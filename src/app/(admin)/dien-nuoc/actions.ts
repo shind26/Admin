@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import type { PoolClient } from "pg";
 import { createNotification } from "@/lib/notifications";
 import { getDbPool } from "@/lib/db";
+import { getContractUtilityRates } from "@/lib/contract-rates";
 import { assertContractInScope, assertMeterInScope, assertRoomInScope } from "@/lib/guards";
 import { getCurrentAccount, requireScope } from "@/lib/session";
 
@@ -265,15 +266,11 @@ async function syncMeterToInvoice(
     Number(m.chi_so_nuoc_moi || 0) - Number(m.chi_so_nuoc_cu || 0),
   );
 
-  // 2. Lấy đơn giá điện & nước từ bảng dịch vụ
-  const { rows: rates } = await client.query<{ ma_dich_vu: string; don_gia: string | number }>(
-    `SELECT ma_dich_vu, don_gia FROM public.dich_vu WHERE ma_dich_vu IN ('DV_DIEN', 'DV_NUOC')`,
-  );
-  const rateMap = Object.fromEntries(
-    rates.map((r) => [r.ma_dich_vu, Number(r.don_gia)]),
-  );
-  const donGiaDien = rateMap["DV_DIEN"] ?? 3500;
-  const donGiaNuoc = rateMap["DV_NUOC"] ?? 20000;
+  // 2. Dùng đơn giá đã chốt của hợp đồng, không lấy lại giá mới từ danh mục.
+  const { donGiaDien, donGiaNuoc } = await getContractUtilityRates(m.ma_hop_dong, client);
+  if (donGiaDien === null || donGiaNuoc === null) {
+    throw new Error("Chưa có đơn giá điện, nước của hợp đồng. Vui lòng kiểm tra mức giá đã thỏa thuận trước khi lập hóa đơn.");
+  }
   const tienDien = Math.round(dienTieuThu * donGiaDien);
   const tienNuoc = Math.round(nuocTieuThu * donGiaNuoc);
   const tongDienNuoc = tienDien + tienNuoc;

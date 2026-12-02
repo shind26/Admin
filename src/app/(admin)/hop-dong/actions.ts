@@ -12,6 +12,7 @@ import { getCurrentAccount, requireScope } from "@/lib/session";
 import { saveHandoverAssets } from "@/lib/handover";
 import { createNotification } from "@/lib/notifications";
 import { getLiquidationRates } from "@/lib/queries";
+import { captureContractUtilityRates } from "@/lib/contract-rates";
 
 export type ContractFormState = {
   error: string | null;
@@ -294,6 +295,8 @@ export async function createContract(
           trangThai,
         ],
       );
+
+      await captureContractUtilityRates(client, maHopDong);
 
       // Đồng bộ khách đại diện trong chi_tiet_hop_dong_khach_thue
       await client.query(
@@ -1028,10 +1031,10 @@ export async function liquidateContract(
         await client.query("ROLLBACK");
         return { error: "Tiền hoàn cọc không được vượt quá tiền đặt cọc của hợp đồng.", success: null };
       }
-      const { donGiaDien, donGiaNuoc } = await getLiquidationRates(client);
+      const { donGiaDien, donGiaNuoc } = await getLiquidationRates(maHopDong, client);
       if (donGiaDien === null || donGiaNuoc === null) {
         await client.query("ROLLBACK");
-        return { error: "Chưa có đơn giá điện, nước đang áp dụng. Vui lòng cập nhật bảng dịch vụ.", success: null };
+        return { error: "Chưa có đơn giá điện, nước của hợp đồng. Vui lòng liên hệ quản trị viên để kiểm tra mức giá đã thỏa thuận.", success: null };
       }
       const { rows: debtRows } = await client.query<{ unpaid_total: string }>(
         `SELECT COALESCE(SUM(GREATEST(0,

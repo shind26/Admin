@@ -6,6 +6,7 @@ import { AdminPageSkeleton } from "@/components/admin-skeleton";
 import { getContractDetail, getTenantOptions } from "@/lib/queries";
 import { ScopeQuery } from "@/lib/scope";
 import { requireScope } from "@/lib/session";
+import { contractRatesEnabled, getContractUtilityRates, type UtilityRates } from "@/lib/contract-rates";
 import { ContractPrintBar } from "./print-bar";
 import {
   AddOccupantForm,
@@ -20,15 +21,15 @@ import styles from "./contract-detail.module.css";
 
 type Params = Promise<{ maHopDong: string }>;
 
-/** Thông tin pháp lý Bên A (chủ trọ) — dự án nội bộ nên cố định trong hợp đồng. */
+/** Đồng bộ thông tin Bên A với ManHinhChiTietHopDong.dart của app khách. */
 const BEN_A = {
-  ten: "ĐẶNG THỊ KIỀU GIANG",
-  cccd: "079190012345",
-  ngayCap: "15/03/2019",
-  noiCap: "Cục Cảnh sát ĐKQL cư trú và DLQG về dân cư",
-  thuongTru:
-    "Số 12 đường Nguyễn Trãi, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh",
-  dienThoai: "0903 111 222",
+  coSo: "HỆ THỐNG NHÀ TRỌ KIÊU GIANG",
+  ten: "TRỊNH MỸ DUYÊN",
+  cccd: "079198004663",
+  noiCap: "Cục CS QLHC về TTXH",
+  diaChiCoSo:
+    "Kiêu Giang House, P. Hiệp Bình Chánh, TP. Thủ Đức, TP.HCM",
+  dienThoai: "0328 004 663",
 };
 
 function money(value: string | null | undefined) {
@@ -108,6 +109,7 @@ async function ContractBody({ params }: { params: Params }) {
   }
 
   const { hopDong, nguoiO, phuLuc, hoaDon, bienBanThanhLy } = bundle;
+  const utilityRates = contractRatesEnabled() ? await getContractUtilityRates(hopDong.ma_hop_dong) : null;
 
   const pendingExtension = phuLuc.find(
     (pl) =>
@@ -352,11 +354,40 @@ async function ContractBody({ params }: { params: Params }) {
 
       {/* ── Các cách xuất hợp đồng (Chỉ in phần này) ── */}
       <ContractPrintBar maHopDong={hopDong.ma_hop_dong}>
-        <PrintDocument bundle={bundle} />
+        <PrintDocument bundle={bundle} rates={utilityRates} />
       </ContractPrintBar>
 
       {/* ── Thông tin chi tiết trên giao diện admin ── */}
       <div className={styles.screenOnlyContent}>
+      <section className={styles.section} style={{ marginTop: 16 }}>
+        <h2 className={styles.sectionTitle}>Bên A — Bên cho thuê</h2>
+        <dl className={styles.grid}>
+          <div className={styles.field}>
+            <dt>Tên cơ sở</dt>
+            <dd>{BEN_A.coSo}</dd>
+          </div>
+          <div className={styles.field}>
+            <dt>Đại diện chủ trọ</dt>
+            <dd>{BEN_A.ten}</dd>
+          </div>
+          <div className={styles.field}>
+            <dt>CCCD/ĐKKD</dt>
+            <dd>{BEN_A.cccd}</dd>
+          </div>
+          <div className={styles.field}>
+            <dt>Nơi cấp</dt>
+            <dd>{BEN_A.noiCap}</dd>
+          </div>
+          <div className={styles.field}>
+            <dt>Hotline quản lý</dt>
+            <dd>{BEN_A.dienThoai} (24/7)</dd>
+          </div>
+          <div className={styles.field} style={{ gridColumn: "1 / -1" }}>
+            <dt>Địa chỉ cơ sở</dt>
+            <dd>{BEN_A.diaChiCoSo}</dd>
+          </div>
+        </dl>
+      </section>
       <div className={styles.columns} style={{ marginTop: 16 }}>
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>Bên B — Khách thuê</h2>
@@ -383,6 +414,16 @@ async function ContractBody({ params }: { params: Params }) {
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>Điều khoản thuê</h2>
           <dl className={styles.grid}>
+            {utilityRates && <>
+              <div className={styles.field}>
+                <dt>Đơn giá điện theo hợp đồng</dt>
+                <dd>{utilityRates.donGiaDien === null ? "Chưa xác nhận" : `${money(String(utilityRates.donGiaDien))}/kWh`}</dd>
+              </div>
+              <div className={styles.field}>
+                <dt>Đơn giá nước theo hợp đồng</dt>
+                <dd>{utilityRates.donGiaNuoc === null ? "Chưa xác nhận" : `${money(String(utilityRates.donGiaNuoc))}/m³`}</dd>
+              </div>
+            </>}
             <div className={styles.field}>
               <dt>Giá thuê thỏa thuận</dt>
               <dd>{money(hopDong.gia_thue_thoa_thuan)}</dd>
@@ -617,8 +658,10 @@ async function ContractBody({ params }: { params: Params }) {
 /** Bản in A4 theo mẫu hợp đồng thuê phòng. */
 function PrintDocument({
   bundle,
+  rates,
 }: {
   bundle: NonNullable<Awaited<ReturnType<typeof getContractDetail>>>;
+  rates?: UtilityRates | null;
 }) {
   const { hopDong, nguoiO, phuLuc } = bundle;
 
@@ -632,34 +675,38 @@ function PrintDocument({
         <div className={styles.printRule} />
       </div>
 
-      <div className={styles.printTitle}>HỢP ĐỒNG THUÊ PHÒNG TRỌ</div>
+      <div className={styles.printTitle}>HỢP ĐỒNG THUÊ NHÀ Ở</div>
       <div className={styles.printMeta}>
         Số: {hopDong.ma_hop_dong} &nbsp;&nbsp;&nbsp;&nbsp; Ngày {date(hopDong.ngay_ky)}
       </div>
 
       <p style={{ textAlign: "center", fontStyle: "italic", marginBottom: 14 }}>
-        Hôm nay, ngày {date(hopDong.ngay_ky)}, tại địa chỉ {BEN_A.thuongTru},
+        Hôm nay, ngày {date(hopDong.ngay_ky)}, tại Hệ thống Nhà trọ Kiêu Giang,
         chúng tôi gồm:
       </p>
 
       <div className={styles.printSection}>
         <div className={styles.printSectionTitle}>BÊN CHO THUÊ (BÊN A)</div>
         <div className={styles.printRow}>
-          <span className={styles.printRowLabel}>Ông/Bà:</span>
+          <span className={styles.printRowLabel}>Tên cơ sở:</span>
+          <span>{BEN_A.coSo}</span>
+        </div>
+        <div className={styles.printRow}>
+          <span className={styles.printRowLabel}>Người đại diện pháp lý / Quản lý:</span>
           <span>{BEN_A.ten}</span>
         </div>
         <div className={styles.printRow}>
-          <span className={styles.printRowLabel}>CMND/CCCD số:</span>
+          <span className={styles.printRowLabel}>CCCD/ĐKKD số:</span>
           <span>
-            {BEN_A.cccd} — Ngày cấp: {BEN_A.ngayCap} — Nơi cấp: {BEN_A.noiCap}
+            {BEN_A.cccd} — Cấp tại: {BEN_A.noiCap}
           </span>
         </div>
         <div className={styles.printRow}>
-          <span className={styles.printRowLabel}>Địa chỉ thường trú:</span>
-          <span>{BEN_A.thuongTru}</span>
+          <span className={styles.printRowLabel}>Địa chỉ cơ sở:</span>
+          <span>{hopDong.phong_toa || BEN_A.diaChiCoSo}</span>
         </div>
         <div className={styles.printRow}>
-          <span className={styles.printRowLabel}>Số điện thoại:</span>
+          <span className={styles.printRowLabel}>Điện thoại hotline / BQL:</span>
           <span>{BEN_A.dienThoai}</span>
         </div>
       </div>
@@ -715,9 +762,19 @@ function PrintDocument({
               : "Theo thỏa thuận"}
           </span>
         </div>
+        {rates && <>
+          <div className={styles.printRow}>
+            <span className={styles.printRowLabel}>Đơn giá điện:</span>
+            <span>{rates.donGiaDien === null ? "Chưa xác nhận" : `${money(String(rates.donGiaDien))}/kWh`}</span>
+          </div>
+          <div className={styles.printRow}>
+            <span className={styles.printRowLabel}>Đơn giá nước:</span>
+            <span>{rates.donGiaNuoc === null ? "Chưa xác nhận" : `${money(String(rates.donGiaNuoc))}/m³`}</span>
+          </div>
+        </>}
         <div className={styles.printRow}>
           <span className={styles.printRowLabel}>Số người ở tối đa:</span>
-          <span>04 người</span>
+          <span>02 người</span>
         </div>
       </div>
 

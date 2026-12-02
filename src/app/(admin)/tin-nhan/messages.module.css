@@ -1,0 +1,85 @@
+.page { display: flex; flex-direction: column; gap: 16px; min-width: 0; color: var(--text-main); }
+.pageHeader { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pageHeader h1 { margin: 0; font-size: 23px; font-weight: 700; }
+.pageHeader p { margin: 5px 0 0; color: var(--text-muted); font-size: 13px; }
+.primaryButton { border: 1px solid var(--primary); background: var(--primary); color: #fff; padding: 9px 15px; border-radius: var(--radius-md); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.primaryButton:hover:not(:disabled) { background: var(--primary-hover); }
+.page button:disabled { opacity: .55; cursor: not-allowed; }
+.page button:focus-visible, .page a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.workspace { display: grid; grid-template-columns: minmax(265px, 32%) minmax(0, 1fr); height: min(780px, calc(100dvh - 170px)); min-height: 460px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); overflow: hidden; }
+.inbox, .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.inbox { border-right: 1px solid var(--border); }
+.inboxHeader { padding: 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+.inboxHeading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inboxHeading h2 { font-size: 14px; margin: 0; }
+.badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--primary-text); background: var(--primary-subtle); border: 1px solid var(--border-strong); }
+.inbox input, .contacts input { width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-main); font: inherit; font-size: 13px; }
+.inbox input:focus, .contacts input:focus, .composer textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.filters { display: flex; gap: 6px; }
+.filters button { border: 1px solid transparent; background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+.filters button.activeFilter { color: var(--primary-text); border-color: var(--border-strong); background: var(--primary-subtle); }
+.conversationList { flex: 1; overflow-y: auto; min-height: 0; }
+.conversation { position: relative; display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 15px 36px 15px 16px; border: 0; border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); text-align: left; font: inherit; cursor: pointer; color: var(--text-main); }
+.conversation:hover { background: var(--bg-hover); }
+.conversation.selected { background: var(--primary-subtle); }
+.conversationTop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.conversationTop strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversationTop time { color: var(--text-muted); font-size: 10px; white-space: nowrap; }
+.room { color: var(--text-muted); font-size: 11px; }
+.preview { color: var(--text-secondary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.unreadDot { position: absolute; right: 10px; bottom: 15px; border-radius: 999px; min-width: 20px; padding: 3px 5px; font-size: 10px; text-align: center; background: var(--primary); color: #fff; }
+.detail { position: relative; }
+.threadHeader { padding: 16px 20px; min-height: 76px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.threadHeader h2 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.threadHeader p { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
+.backButton { display: none; }
+.messageList { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; overscroll-behavior: contain; }
+.day { text-align: center; font-size: 11px; color: var(--text-muted); margin: 8px 0 17px; }
+.message { display: flex; margin: 0 0 12px; }
+.mine { justify-content: flex-end; }
+.theirs { justify-content: flex-start; }
+.bubble { max-width: min(85%, 620px); min-width: 95px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); }
+.mine .bubble { background: var(--primary-subtle); border-color: var(--border-strong); }
+.sender { display: block; font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.bubble p { margin: 5px 0; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; line-height: 1.6; font-size: 14px; }
+.bubble time, .delivery { display: block; text-align: right; color: var(--text-muted); font-size: 10px; }
+.composer { padding: 12px 20px 15px; border-top: 1px solid var(--border); }
+.composer textarea { display: block; width: 100%; resize: vertical; min-height: 64px; max-height: 170px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-main); background: var(--bg-surface); font: inherit; font-size: 14px; line-height: 1.5; }
+.composerFooter { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 10px; }
+.counter { font-size: 11px; color: var(--text-muted); }
+.errorText { color: var(--status-danger-text); font-size: 12px; margin: 5px 0; overflow-wrap: anywhere; }
+.notice, .error { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 13px; margin: 0; }
+.notice { background: var(--bg-subtle); color: var(--text-secondary); }
+.error { background: var(--status-danger-bg); color: var(--status-danger-text); }
+.inlineError { padding: 10px 14px; color: var(--status-danger-text); font-size: 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.inlineError button, .failed button, .olderButton, .pagination button, .newMessages, .backButton { color: var(--primary-text); border: 1px solid var(--border-strong); background: var(--bg-surface); padding: 5px 10px; border-radius: var(--radius-md); font: inherit; font-size: 12px; cursor: pointer; }
+.inlineError button { margin: 4px 0 0 5px; }
+.failed { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 11px; color: var(--status-danger-text); }
+.failed span { max-width: 350px; overflow-wrap: anywhere; }
+.olderButton { display: block; margin: 0 auto 15px; }
+.newMessages { position: absolute; right: 22px; bottom: 180px; background: var(--primary-subtle); border-radius: 999px; }
+.pagination { display: flex; justify-content: space-between; padding: 10px; gap: 10px; border-top: 1px solid var(--border); }
+.empty, .emptyDetail, .unavailable { color: var(--text-muted); text-align: center; font-size: 13px; line-height: 1.6; padding: 30px 20px; }
+.emptyDetail { display: flex; flex: 1; align-items: center; justify-content: center; flex-direction: column; }
+.emptyDetail h2, .unavailable h2 { font-size: 16px; color: var(--text-main); margin: 0; }
+.emptyDetail p, .unavailable p { margin: 8px 0 0; }
+.unavailable { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); padding: 70px 20px; }
+.contacts { display: flex; flex-direction: column; gap: 10px; max-height: 65dvh; overflow-y: auto; }
+.contacts label { color: var(--text-secondary); font-size: 13px; }
+.contacts > button { display: flex; flex-direction: column; gap: 5px; text-align: left; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-main); font: inherit; cursor: pointer; }
+.contacts > button:hover { background: var(--bg-hover); }
+.contacts > button strong { font-size: 13px; }
+.contacts > button span { font-size: 12px; color: var(--text-muted); }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 800px) {
+  .workspace { grid-template-columns: 1fr; height: calc(100dvh - 180px); min-height: 430px; }
+  .inbox { border-right: 0; }
+  .detail { display: none; }
+  .hasSelection .inbox { display: none; }
+  .hasSelection .detail { display: flex; }
+  .backButton { display: inline-flex; }
+  .threadHeader, .messageList { padding: 12px; }
+  .composer { padding: 10px 12px; }
+  .pageHeader h1 { font-size: 21px; }
+  .bubble { max-width: 90%; }
+}

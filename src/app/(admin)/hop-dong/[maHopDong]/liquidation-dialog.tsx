@@ -178,7 +178,7 @@ export function LiquidationDialog({
                 <input type="hidden" name="tienKhauTru" value={tienKhauTru} />
                 <input type="hidden" name="lyDoKhauTru" value={lyDoKhauTru} />
                 <input type="hidden" name="ghiChu" value={ghiChu} />
-                {missingRates && <p className={dialogStyles.error} role="alert">Chưa có đơn giá điện, nước đang áp dụng. Vui lòng cập nhật bảng dịch vụ trước khi thanh lý.</p>}
+                {missingRates && <p className={dialogStyles.error} role="alert">Chưa có đơn giá điện, nước của hợp đồng. Vui lòng liên hệ quản trị viên để kiểm tra mức giá đã thỏa thuận.</p>}
                 {state.error && <p className={dialogStyles.error} role="alert">{state.error}</p>}
                 {state.success && <p className={dialogStyles.success} role="status">{state.success}</p>}
                 <fieldset className={dialogStyles.fields} disabled={busy || finished || showRejectForm}>

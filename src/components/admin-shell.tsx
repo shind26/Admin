@@ -12,6 +12,7 @@ import {
   KeyRound,
   ShieldCheck,
   Receipt,
+  MessageSquare,
 } from "lucide-react";
 import { requireAccount } from "@/lib/session";
 import { logout } from "@/app/login/actions";
@@ -59,6 +60,12 @@ const menuGroups = [
   {
     label: "TIỆN ÍCH & KỸ THUẬT",
     items: [
+      {
+        href: "/tin-nhan",
+        label: "Tin nhắn",
+        icon: MessageSquare,
+        match: "messages" as const,
+      },
       {
         href: "/dien-nuoc",
         label: "Điện nước & Công tơ",
@@ -207,4 +214,5 @@ export type ActiveKey =
   | "maintenance"
   | "service"
   | "password"
-  | "account";
+  | "account"
+  | "messages";

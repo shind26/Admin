@@ -2,6 +2,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import type { AccessScope } from "@/lib/session";
 import { getDbPool } from "@/lib/db";
+import { getContractUtilityRates } from "@/lib/contract-rates";
 import { contractStatus, stayStatus, receiptStatus } from "@/lib/business-status";
 import { ScopeQuery } from "@/lib/scope";
 
@@ -679,10 +680,8 @@ export type RoomFilters = {
 };
 
 /**
- * Tự động quét và xử lý:
- * 1. Các phiếu giữ chỗ QR quá hạn 15 phút (ChoThanhToan -> HetHan).
- * 2. Các phiếu giữ chỗ quá 5 ngày không đến làm hợp đồng (DangGiu / DaThanhToan -> MatCoc).
- * 3. Hoàn trả trạng thái phòng về 'Trống' nếu phòng không còn phiếu giữ chỗ hợp lệ hoặc hợp đồng hiệu lực.
+ * Chỉ hết hạn phiếu QR chưa thanh toán và đồng bộ trạng thái phòng.
+ * Phiếu đã nhận tiền cọc được giữ đến khi quản trị xử lý thủ công.
  */
 export async function autoExpirePendingHolds(): Promise<number> {
   const client = await getDbPool().connect();
@@ -699,19 +698,7 @@ export async function autoExpirePendingHolds(): Promise<number> {
         AND expires_at < now()
     `);
 
-    // 2. Quét phiếu giữ chỗ quá hạn 5 ngày không đến ký hợp đồng -> Tự động mất cọc
-    await client.query(`
-      UPDATE public.giu_cho
-      SET trang_thai = 'MatCoc',
-          ghi_chu = COALESCE(ghi_chu || ' | ', '') || '[Quá hạn 5 ngày giữ chỗ - Tự động mất cọc]'
-      WHERE trang_thai::text IN ('DangGiu', 'DaThanhToan', 'Đã thanh toán', 'Đang giữ')
-        AND (
-          (ngay_het_han IS NOT NULL AND ngay_het_han < now())
-          OR (ngay_het_han IS NULL AND thoi_gian_giu_cho + INTERVAL '5 days' < now())
-        )
-    `);
-
-    // 3. Mở khóa phòng về trạng thái 'Trống' nếu không còn phiếu giữ chỗ hợp lệ và không có hợp đồng đang hiệu lực
+    // 2. Mở khóa phòng về trạng thái 'Trống' nếu không còn phiếu giữ chỗ hợp lệ và không có hợp đồng đang hiệu lực
     const { rowCount } = await client.query(`
       UPDATE public.phong p
       SET trang_thai = 'Trống'
@@ -719,9 +706,11 @@ export async function autoExpirePendingHolds(): Promise<number> {
         AND NOT EXISTS (
           SELECT 1 FROM public.giu_cho gc
           WHERE gc.ma_phong = p.ma_phong
-            AND gc.trang_thai::text IN ('DangGiu', 'DaThanhToan', 'ChoThanhToan', 'Đã thanh toán', 'Đang giữ', 'Chờ thanh toán')
-            AND (gc.ngay_het_han IS NULL OR gc.ngay_het_han >= now())
-            AND (gc.expires_at IS NULL OR gc.expires_at >= now())
+            AND (
+              gc.trang_thai::text IN ('DangGiu', 'DaThanhToan', 'Đã thanh toán', 'Đang giữ')
+              OR (gc.trang_thai::text IN ('ChoThanhToan', 'Chờ thanh toán')
+                AND (gc.expires_at IS NULL OR gc.expires_at >= now()))
+            )
         )
         AND NOT EXISTS (
           SELECT 1 FROM public.hop_dong hd
@@ -730,7 +719,7 @@ export async function autoExpirePendingHolds(): Promise<number> {
         )
     `);
 
-    // 4. Nếu phòng không còn giữ chỗ nhưng có hợp đồng đang hiệu lực -> Phục hồi về 'Đang thuê'
+    // 3. Nếu phòng không còn giữ chỗ nhưng có hợp đồng đang hiệu lực -> Phục hồi về 'Đang thuê'
     await client.query(`
       UPDATE public.phong p
       SET trang_thai = 'Đang thuê'
@@ -738,9 +727,11 @@ export async function autoExpirePendingHolds(): Promise<number> {
         AND NOT EXISTS (
           SELECT 1 FROM public.giu_cho gc
           WHERE gc.ma_phong = p.ma_phong
-            AND gc.trang_thai::text IN ('DangGiu', 'DaThanhToan', 'ChoThanhToan', 'Đã thanh toán', 'Đang giữ', 'Chờ thanh toán')
-            AND (gc.ngay_het_han IS NULL OR gc.ngay_het_han >= now())
-            AND (gc.expires_at IS NULL OR gc.expires_at >= now())
+            AND (
+              gc.trang_thai::text IN ('DangGiu', 'DaThanhToan', 'Đã thanh toán', 'Đang giữ')
+              OR (gc.trang_thai::text IN ('ChoThanhToan', 'Chờ thanh toán')
+                AND (gc.expires_at IS NULL OR gc.expires_at >= now()))
+            )
         )
         AND EXISTS (
           SELECT 1 FROM public.hop_dong hd
@@ -2150,17 +2141,8 @@ export type ServiceRow = {
 };
 
 /** Không dùng giá dự phòng: thiếu bảng giá phải chặn quyết toán. */
-export async function getLiquidationRates(db: Pick<PoolClient, "query"> = getDbPool()) {
-  const { rows } = await db.query<{ ma_dich_vu: string; don_gia: string | null }>(
-    `SELECT ma_dich_vu, don_gia::text AS don_gia FROM public.dich_vu
-     WHERE ma_dich_vu IN ('DV_DIEN', 'DV_NUOC') AND COALESCE(dang_ap_dung, true)`,
-  );
-  const price = (id: string) => {
-    const raw = rows.find((row) => row.ma_dich_vu === id)?.don_gia;
-    const value = raw == null ? NaN : Number(raw);
-    return Number.isFinite(value) && value >= 0 ? value : null;
-  };
-  return { donGiaDien: price("DV_DIEN"), donGiaNuoc: price("DV_NUOC") };
+export async function getLiquidationRates(contractId: string, db: Pick<PoolClient, "query"> = getDbPool()) {
+  return getContractUtilityRates(contractId, db);
 }
 
 /**

@@ -12,6 +12,10 @@ import { SESSION_COOKIE, verifySessionToken } from "@/lib/session-token";
  */
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+  // API app khách xác thực Bearer riêng trong route, không dùng cookie quản trị.
+  if (pathname === "/api/mobile/messages" || pathname.startsWith("/api/mobile/messages/")) {
+    return NextResponse.next();
+  }
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const secret = process.env.SESSION_SECRET;
 

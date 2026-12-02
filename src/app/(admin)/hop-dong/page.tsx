@@ -55,7 +55,7 @@ async function ContractsContent({
   const status = params.status || "All";
   const keyword = params.keyword || "";
 
-  const [{ contracts, stats }, rooms, tenants, pendingReservations, pendingLiquidations, pendingTransfers, pendingExtensions, liquidationRates] =
+  const [{ contracts, stats }, rooms, tenants, pendingReservations, pendingLiquidations, pendingTransfers, pendingExtensions] =
     await Promise.all([
       getContracts({ status, keyword }, scopeQuery),
       getRoomOptions(scopeQuery),
@@ -64,8 +64,10 @@ async function ContractsContent({
       getPendingLiquidationRequests(scopeQuery),
       getPendingRoomTransferRequests(scopeQuery),
       getPendingContractExtensions(scopeQuery),
-      getLiquidationRates(),
     ]);
+  const liquidationRates = Object.fromEntries(await Promise.all(
+    [...new Set(pendingLiquidations.map(request => request.ma_hop_dong))].map(async id => [id, await getLiquidationRates(id)]),
+  ));
 
   const emptyRooms = rooms.filter(
     (r) => r.trang_thai !== "Đang thuê" && r.trang_thai !== "Đã đặt cọc" && r.trang_thai !== "Đã cọc",

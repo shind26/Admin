@@ -20,7 +20,7 @@ export function PendingLiquidationQueue({
   rates,
 }: {
   requests: PendingLiquidationRequest[];
-  rates: { donGiaDien: number | null; donGiaNuoc: number | null };
+  rates: Record<string, { donGiaDien: number | null; donGiaNuoc: number | null }>;
 }) {
   if (!requests || requests.length === 0) {
     return null;
@@ -172,7 +172,8 @@ export function PendingLiquidationQueue({
                       </Link>
 
                       <LiquidationDialog
-                        {...rates}
+                        donGiaDien={rates[req.ma_hop_dong]?.donGiaDien ?? null}
+                        donGiaNuoc={rates[req.ma_hop_dong]?.donGiaNuoc ?? null}
                         maHopDong={req.ma_hop_dong}
                         maPhong={req.ten_phong || req.ma_phong}
                         tenKhach={req.ten_khach || "Cư dân"}
