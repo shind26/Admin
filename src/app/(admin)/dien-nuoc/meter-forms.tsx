@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { meterReviewVersion } from "@/lib/meter-review";
 import { useSafeActionState } from "@/components/use-safe-action-state";
 import { useRouter } from "next/navigation";
 import { ACTION_CONNECTION_ERROR } from "@/components/use-safe-action-state";
-import { LoaderCircle, Check, X, Zap, Droplets, AlertTriangle, FileText } from "lucide-react";
-import { createMeterReading, deleteMeterReading, updateMeterReading, approveMeterReading, rejectMeterReading, remindTenantToSubmitMeter, type MeterFormState } from "./actions";
+import { LoaderCircle, X, Zap, Droplets, AlertTriangle, FileText } from "lucide-react";
+import { createMeterReading, deleteMeterReading, approveMeterReading, rejectMeterReading, remindTenantToSubmitMeter, type MeterFormState } from "./actions";
 import type { ContractOption, MeterProgressData, MeterRow } from "@/lib/queries";
 import { detectMeterAnomaly } from "@/lib/meter-utils";
 import styles from "@/components/business.module.css";
 import editorStyles from "./meter-editor.module.css";
 
-const METER_STATUSES = ["Chờ duyệt", "Đã duyệt", "Từ chối"];
 const initialState: MeterFormState = { error: null, success: null };
 
 function today() {
@@ -512,60 +512,6 @@ export function ClosingProgressCard({
   );
 }
 
-/** Nút duyệt nhanh 1-Click trên dòng bảng (chỉ hiện khi Chờ duyệt) */
-export function QuickApproveButton({ maKy }: { maKy: string }) {
-  const router = useRouter();
-  const [isPending, setIsPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleApprove = async () => {
-    setIsPending(true);
-    setError(null);
-    try {
-      const result = await approveMeterReading(maKy);
-      if (result.error) setError(result.error);
-      else router.refresh();
-    } catch {
-      setError(ACTION_CONNECTION_ERROR);
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  return (
-    <span style={{ display: "inline-flex", flexDirection: "column", gap: 6 }}>
-    <button
-      type="button"
-      onClick={handleApprove}
-      disabled={isPending}
-      title="Duyệt chỉ số này"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 4,
-        background: "var(--status-success-text)",
-        color: "var(--bg-surface)",
-        border: "none",
-        borderRadius: 6,
-        padding: "5px 10px",
-        fontSize: 12,
-        fontWeight: 700,
-        cursor: isPending ? "not-allowed" : "pointer",
-        boxShadow: "0 1px 2px rgba(5, 150, 105, 0.2)",
-      }}
-    >
-      {isPending ? (
-        <LoaderCircle size={13} className="animate-spin" />
-      ) : (
-        <Check size={13} />
-      )}
-      Duyệt
-    </button>
-    {error && <span role="alert" className={styles.rowError}>{error}</span>}
-    </span>
-  );
-}
-
 /** Nút từ chối nhanh 1-Click trên dòng bảng (chỉ hiện khi Chờ duyệt) */
 export function QuickRejectButton({ maKy }: { maKy: string }) {
   const router = useRouter();
@@ -871,126 +817,127 @@ export function MeterPhotoViewer({ reading }: { reading: MeterRow }) {
   );
 }
 
-/** Hiệu chỉnh chỉ số mới; giữ nguyên chỉ số cũ và khóa trạng thái đã chốt. */
-export function MeterEditorToggle({ reading }: { reading: MeterRow; contracts: ContractOption[] }) {
+/** Only pending submissions can enter the review-and-approve workflow. */
+export function MeterApprovalButton({ reading }: { reading: MeterRow }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [chiSoDienMoi, setChiSoDienMoi] = useState(reading.chi_so_dien_moi ?? "");
-  const [chiSoNuocMoi, setChiSoNuocMoi] = useState(reading.chi_so_nuoc_moi ?? "");
-  const [trangThai, setTrangThai] = useState(reading.trang_thai_duyet ?? "Chờ duyệt");
-  const [ngayGhiNhan, setNgayGhiNhan] = useState(reading.ngay_ghi_nhan?.slice(0, 10) ?? today());
-  const [state, formAction, pending] = useSafeActionState(updateMeterReading, initialState);
-  const isFinalized = reading.trang_thai_duyet === "Đã duyệt" || reading.trang_thai_duyet === "Từ chối";
-  const dienCu = Number(reading.chi_so_dien_cu) || 0;
-  const nuocCu = Number(reading.chi_so_nuoc_cu) || 0;
-  const dienLoi = chiSoDienMoi !== "" && Number(chiSoDienMoi) < dienCu;
-  const nuocLoi = chiSoNuocMoi !== "" && Number(chiSoNuocMoi) < nuocCu;
-  const dienTieuThu = Math.max(0, Number(chiSoDienMoi) - dienCu);
-  const nuocTieuThu = Math.max(0, Number(chiSoNuocMoi) - nuocCu);
-  const anomaly = detectMeterAnomaly({
-    dien_tieu_thu: dienTieuThu, nuoc_tieu_thu: nuocTieuThu,
-    dien_ky_truoc: reading.dien_ky_truoc, nuoc_ky_truoc: reading.nuoc_ky_truoc,
-    trang_thai_phong: reading.trang_thai_phong,
-  });
-  const handleOpen = () => {
-    setChiSoDienMoi(reading.chi_so_dien_moi ?? "");
-    setChiSoNuocMoi(reading.chi_so_nuoc_moi ?? "");
-    setTrangThai(reading.trang_thai_duyet ?? "Chờ duyệt");
-    setNgayGhiNhan(reading.ngay_ghi_nhan?.slice(0, 10) ?? today());
-    setOpen(true);
+  const button = useRef<HTMLButtonElement>(null);
+  if (reading.trang_thai_duyet !== "Chờ duyệt") return null;
+
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+    router.refresh();
   };
-  return (
-    <>
-      <button type="button" onClick={handleOpen} className={styles.linkButton}>Sửa chỉ số</button>
-      {open && (
-        <div className={editorStyles.backdrop} onClick={(event) => {
-          if (event.target === event.currentTarget && !pending) setOpen(false);
-        }}>
-          <section className={editorStyles.panel} role="dialog" aria-modal="true" aria-labelledby={`meter-editor-${reading.ma_ky}`}>
-            <header className={editorStyles.header}>
-              <div>
-                <h2 id={`meter-editor-${reading.ma_ky}`}>Sửa chỉ số điện nước</h2>
-                <p>Phòng {reading.ma_phong} · {reading.ten_khach || "—"} · Kỳ {reading.thang_nam}</p>
-              </div>
-              <button type="button" className={styles.linkButton} onClick={() => setOpen(false)} disabled={pending}>Đóng</button>
-            </header>
-            <form action={async (formData) => { await formAction(formData); router.refresh(); }} className={editorStyles.form}>
-              <input type="hidden" name="maKy" value={reading.ma_ky} />
-              <input type="hidden" name="maHopDong" value={reading.ma_hop_dong ?? ""} />
-              <input type="hidden" name="thangNam" value={reading.thang_nam ?? ""} />
-              <input type="hidden" name="anhDien" value={reading.anh_dien ?? ""} />
-              <input type="hidden" name="anhNuoc" value={reading.anh_nuoc ?? ""} />
-              {state.error && <p className={editorStyles.error} role="alert">{state.error}</p>}
-              {state.success && <p className={editorStyles.success} role="status">{state.success}</p>}
-              {anomaly.hasAnomaly && (
-                <div className={editorStyles.notice}>
-                  <strong>Tiêu thụ bất thường</strong>
-                  <ul>{anomaly.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>
-                </div>
-              )}
-              {reading.ma_hoa_don && (
-                <p className={editorStyles.invoice}>Hóa đơn: <Link href={`/hoa-don?keyword=${encodeURIComponent(reading.ma_hoa_don)}`} target="_blank">{reading.ma_hoa_don}</Link></p>
-              )}
-              <fieldset className={editorStyles.group}>
-                <legend>Điện (kWh)</legend>
-                <div className={editorStyles.grid}>
-                  <div className={styles.formField}>
-                    <label htmlFor={`dien-cu-${reading.ma_ky}`}>Chỉ số cũ</label>
-                    <input id={`dien-cu-${reading.ma_ky}`} value={dienCu} readOnly />
-                  </div>
-                  <div className={styles.formField}>
-                    <label htmlFor={`dien-moi-${reading.ma_ky}`}>Chỉ số mới</label>
-                    <input id={`dien-moi-${reading.ma_ky}`} type="number" step="any" min={dienCu} name="chiSoDienMoi" value={chiSoDienMoi} onChange={(event) => setChiSoDienMoi(event.target.value)} required aria-invalid={dienLoi} />
-                  </div>
-                </div>
-                {dienLoi && <p className={editorStyles.error}>Chỉ số mới không được nhỏ hơn {dienCu} kWh.</p>}
-                <p className={editorStyles.consumption}>Tiêu thụ: {dienTieuThu} kWh</p>
-              </fieldset>
-              <fieldset className={editorStyles.group}>
-                <legend>Nước (m³)</legend>
-                <div className={editorStyles.grid}>
-                  <div className={styles.formField}>
-                    <label htmlFor={`nuoc-cu-${reading.ma_ky}`}>Chỉ số cũ</label>
-                    <input id={`nuoc-cu-${reading.ma_ky}`} value={nuocCu} readOnly />
-                  </div>
-                  <div className={styles.formField}>
-                    <label htmlFor={`nuoc-moi-${reading.ma_ky}`}>Chỉ số mới</label>
-                    <input id={`nuoc-moi-${reading.ma_ky}`} type="number" step="any" min={nuocCu} name="chiSoNuocMoi" value={chiSoNuocMoi} onChange={(event) => setChiSoNuocMoi(event.target.value)} required aria-invalid={nuocLoi} />
-                  </div>
-                </div>
-                {nuocLoi && <p className={editorStyles.error}>Chỉ số mới không được nhỏ hơn {nuocCu} m³.</p>}
-                <p className={editorStyles.consumption}>Tiêu thụ: {nuocTieuThu} m³</p>
-              </fieldset>
-              <div className={editorStyles.grid}>
-                <div className={styles.formField}>
-                  <label htmlFor={`trang-thai-${reading.ma_ky}`}>Trạng thái</label>
-                  {isFinalized ? (
-                    <>
-                      <input id={`trang-thai-${reading.ma_ky}`} value={reading.trang_thai_duyet ?? ""} readOnly />
-                      <input type="hidden" name="trangThai" value={reading.trang_thai_duyet ?? ""} />
-                    </>
-                  ) : (
-                    <select id={`trang-thai-${reading.ma_ky}`} name="trangThai" value={trangThai} onChange={(event) => setTrangThai(event.target.value)}>
-                      {METER_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-                    </select>
-                  )}
-                </div>
-                <div className={styles.formField}>
-                  <label htmlFor={`ngay-ghi-${reading.ma_ky}`}>Ngày ghi nhận</label>
-                  <input id={`ngay-ghi-${reading.ma_ky}`} type="date" name="ngayGhiNhan" value={ngayGhiNhan} onChange={(event) => setNgayGhiNhan(event.target.value)} />
-                </div>
-              </div>
-              <footer className={editorStyles.footer}>
-                <button type="button" className={styles.resetButton} onClick={() => setOpen(false)} disabled={pending}>Hủy bỏ</button>
-                <button type="submit" className={styles.primaryButton} disabled={pending || dienLoi || nuocLoi}>{pending ? "Đang lưu..." : "Lưu thay đổi"}</button>
-              </footer>
-            </form>
-          </section>
-        </div>
-      )}
-    </>
-  );
+  return <>
+    <button ref={button} type="button" onClick={() => setOpen(true)} className={styles.linkButton}>Duyệt</button>
+    {open && <MeterApprovalDialog reading={reading} onClose={close} />}
+  </>;
 }
+
+function MeterApprovalDialog({ reading, onClose }: { reading: MeterRow; onClose: () => void }) {
+  const router = useRouter();
+  const [dien, setDien] = useState(reading.chi_so_dien_moi ?? "");
+  const [nuoc, setNuoc] = useState(reading.chi_so_nuoc_moi ?? "");
+  const [revision] = useState(() => meterReviewVersion(reading));
+  const [state, formAction, pending] = useSafeActionState(async (previous: MeterFormState, formData: FormData) => {
+    const result = await approveMeterReading(previous, formData);
+    if (result.success) onClose();
+    else router.refresh();
+    return result;
+  }, initialState);
+  const oldDien = Number(reading.chi_so_dien_cu), oldNuoc = Number(reading.chi_so_nuoc_cu);
+  const missingBase = reading.chi_so_dien_cu === null || reading.chi_so_nuoc_cu === null || !Number.isFinite(oldDien) || !Number.isFinite(oldNuoc);
+  const dienError = dien !== "" && (!Number.isFinite(Number(dien)) || Number(dien) < oldDien);
+  const nuocError = nuoc !== "" && (!Number.isFinite(Number(nuoc)) || Number(nuoc) < oldNuoc);
+  const meters = [
+    { key: "dien", title: "Điện (kWh)", old: reading.chi_so_dien_cu, min: oldDien, value: dien, set: setDien, error: dienError, name: "chiSoDienMoi", unit: "kWh" },
+    { key: "nuoc", title: "Nước (m³)", old: reading.chi_so_nuoc_cu, min: oldNuoc, value: nuoc, set: setNuoc, error: nuocError, name: "chiSoNuocMoi", unit: "m³" },
+  ];
+  const photos = [
+    { image: reading.anh_dien, label: "Ảnh điện khách gửi" },
+    { image: reading.anh_nuoc, label: "Ảnh nước khách gửi" },
+  ].filter(item => item.image);
+
+  return <div className={editorStyles.backdrop} onClick={event => {
+    if (event.target === event.currentTarget && !pending) onClose();
+  }}>
+    <section
+      className={editorStyles.panel}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`meter-review-${reading.ma_ky}`}
+      onKeyDown={event => {
+        if (event.key === "Escape" && !pending) {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <header className={editorStyles.header}>
+        <div>
+          <h2 id={`meter-review-${reading.ma_ky}`}>Duyệt chỉ số điện nước</h2>
+          <p>Phòng {reading.ma_phong} · {reading.ten_khach || "—"} · Kỳ {reading.thang_nam}</p>
+        </div>
+        <button type="button" className={styles.linkButton} onClick={onClose} disabled={pending}>Đóng</button>
+      </header>
+      <form action={formAction} className={editorStyles.form}>
+        <input type="hidden" name="maKy" value={reading.ma_ky} />
+        <input type="hidden" name="maHopDong" value={reading.ma_hop_dong ?? ""} />
+        <input type="hidden" name="thangNam" value={reading.thang_nam ?? ""} />
+        <input type="hidden" name="reviewVersion" value={revision} />
+        {state.error && <p role="alert" className={editorStyles.error}>{state.error}</p>}
+        {missingBase && <p role="alert" className={editorStyles.error}>Chưa đủ chỉ số cũ để duyệt. Vui lòng đối chiếu dữ liệu bàn giao.</p>}
+        {photos.length > 0 && <div className={editorStyles.grid}>
+          {photos.map(item => <figure className={editorStyles.photo} key={item.label}>
+            <figcaption>{item.label}</figcaption>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={item.image!} alt={item.label} />
+          </figure>)}
+        </div>}
+        {meters.map(meter => <fieldset key={meter.key} className={editorStyles.group} disabled={pending}>
+          <legend>{meter.title}</legend>
+          <div className={editorStyles.grid}>
+            <div className={styles.formField}>
+              <label htmlFor={`review-${meter.key}-old-${reading.ma_ky}`}>Chỉ số cũ</label>
+              <input id={`review-${meter.key}-old-${reading.ma_ky}`} value={meter.old ?? ""} placeholder="Chưa có" readOnly />
+            </div>
+            <div className={styles.formField}>
+              <label htmlFor={`review-${meter.key}-new-${reading.ma_ky}`}>Chỉ số mới</label>
+              <input
+                id={`review-${meter.key}-new-${reading.ma_ky}`}
+                name={meter.name}
+                type="number"
+                step="any"
+                min={meter.min}
+                value={meter.value}
+                onChange={event => meter.set(event.target.value)}
+                onFocus={event => event.currentTarget.select()}
+                required
+                aria-invalid={meter.error}
+                autoFocus={meter.key === "dien"}
+              />
+            </div>
+          </div>
+          {meter.error && <p className={editorStyles.error}>Chỉ số mới không được nhỏ hơn chỉ số cũ.</p>}
+          <p className={editorStyles.consumption}>
+            Tiêu thụ: {meter.value !== "" && !meter.error && !missingBase ? Number((Number(meter.value) - meter.min).toFixed(3)) : "—"} {meter.unit}
+          </p>
+        </fieldset>)}
+        <div className={styles.formField}>
+          <label htmlFor={`review-date-${reading.ma_ky}`}>Ngày khách ghi nhận</label>
+          <input id={`review-date-${reading.ma_ky}`} value={reading.ngay_ghi_nhan ? new Date(reading.ngay_ghi_nhan).toLocaleDateString("vi-VN") : "—"} readOnly />
+        </div>
+        <footer className={editorStyles.footer}>
+          <button type="submit" className={styles.primaryButton} disabled={pending || missingBase || dienError || nuocError || dien === "" || nuoc === ""}>
+            {pending ? "Đang duyệt..." : "Xác nhận duyệt"}
+          </button>
+        </footer>
+      </form>
+    </section>
+  </div>;
+}
+
 
 export function DeleteMeterButton({ maKy }: { maKy: string }) {
   const [state, formAction, pending] = useSafeActionState(

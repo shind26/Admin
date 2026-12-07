@@ -1,5 +1,7 @@
 "use client";
 
+import { publicApiError } from "@/lib/public-api-error";
+
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Trash2 } from "lucide-react";
 import styles from "./rooms.module.css";
@@ -99,7 +101,7 @@ export function RoomPhotoUpload() {
       const data = (await res.json()) as { url?: string; error?: string };
 
       if (!res.ok || !data.url) {
-        setError(data.error ?? "Tải ảnh thất bại.");
+        setError(publicApiError(data.error, "Chưa thể tải ảnh lên. Vui lòng thử lại sau."));
         return;
       }
 

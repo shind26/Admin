@@ -116,3 +116,7 @@
   .grid { grid-template-columns: 1fr; }
   .form, .header { padding: 16px; }
 }
+
+.photo { margin: 0; min-width: 0; }
+.photo figcaption { margin-bottom: 8px; font-size: 12px; color: var(--text-muted); }
+.photo img { display: block; width: 100%; max-height: 240px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-subtle); }

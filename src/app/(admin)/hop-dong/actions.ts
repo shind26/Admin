@@ -12,6 +12,7 @@ import { getCurrentAccount, requireScope } from "@/lib/session";
 import { saveHandoverAssets } from "@/lib/handover";
 import { createNotification } from "@/lib/notifications";
 import { getLiquidationRates } from "@/lib/queries";
+import { assertContractUnchanged, assertTransferStillPending, ContractWriteConflict } from "@/lib/contract-write-guard";
 import { captureContractUtilityRates } from "@/lib/contract-rates";
 
 export type ContractFormState = {
@@ -402,15 +403,15 @@ export async function updateContract(
     try {
       await client.query("BEGIN");
 
-      const { rows: previousRows } = await client.query<{
-        ma_phong: string | null;
-      }>("SELECT ma_phong FROM public.hop_dong WHERE ma_hop_dong = $1 LIMIT 1", [
-        maHopDong,
-      ]);
+      const { rows: previousRows } = await client.query(
+        `SELECT ma_hop_dong,ma_phong,ma_khach_dai_dien,ngay_bd::text,ngay_kt::text,ngay_ky::text,
+                tien_dat_coc::text,gia_thue_thoa_thuan::text,chu_ky_thu_tien,trang_thai::text
+         FROM public.hop_dong WHERE ma_hop_dong=$1 FOR UPDATE`, [maHopDong]);
       if (previousRows.length === 0) {
         await client.query("ROLLBACK");
         return { error: "Không tìm thấy hợp đồng.", success: null };
       }
+      assertContractUnchanged(text(formData, "editSnapshot"), previousRows[0]);
       const previousRoom = previousRows[0].ma_phong;
 
       const ngayKy = text(formData, "ngayKy");
@@ -505,7 +506,7 @@ export async function updateContract(
       await client.query("ROLLBACK");
       console.error("Update contract error:", err);
       return {
-        error: "Không thể cập nhật hợp đồng. Hãy thử lại.",
+        error: err instanceof ContractWriteConflict ? err.message : "Không thể cập nhật hợp đồng. Hãy thử lại.",
         success: null,
       };
     } finally {
@@ -1384,6 +1385,14 @@ export async function approveRoomTransfer(
 
     try {
       await client.query("BEGIN");
+      // Lock the contract before checking the request, rooms, deposit or inserting an annex.
+      const locked = await client.query("SELECT ma_phong FROM public.hop_dong WHERE ma_hop_dong=$1 FOR UPDATE", [maHopDong]);
+      assertTransferStillPending(locked.rows[0]?.ma_phong ?? null, maPhongCu, maPhongMoi);
+      if (maYeuCau) {
+        const request = await client.query("SELECT ma_hop_dong_ht,ma_phong_cu,ma_phong_moi,trang_thai_tien_do::text FROM public.yeu_cau_chuyen_phong WHERE ma_yeu_cau=$1 FOR UPDATE", [maYeuCau]);
+        if (!request.rows[0]) throw new ContractWriteConflict("Không tìm thấy yêu cầu chuyển phòng. Vui lòng tải lại danh sách.");
+        assertTransferStillPending(locked.rows[0].ma_phong, maPhongCu, maPhongMoi, request.rows[0], maHopDong);
+      }
 
       // 1. Kiểm tra phòng mới có đang trống không
       const { rows: newRoomRows } = await client.query<{
@@ -1503,7 +1512,7 @@ export async function approveRoomTransfer(
     } catch (err) {
       await client.query("ROLLBACK");
       console.error("Approve room transfer error:", err);
-      return { error: "Không thể phê duyệt chuyển phòng. Hãy thử lại.", success: null };
+      return { error: err instanceof ContractWriteConflict ? err.message : "Không thể phê duyệt chuyển phòng. Hãy thử lại.", success: null };
     } finally {
       client.release();
     }

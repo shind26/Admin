@@ -1,15 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import { useSafeActionState } from "@/components/use-safe-action-state";
 import { LoaderCircle } from "lucide-react";
 import {
   createStay,
   deleteStay,
-  updateStay,
+  approveStay,
   type StayFormState,
 } from "./actions";
-import type { ContractOption, StayRow } from "@/lib/queries";
+import type { ContractOption } from "@/lib/queries";
 import styles from "@/components/business.module.css";
 
 const STAY_STATUSES = ["Chờ duyệt", "Đã duyệt", "Hết hạn", "Từ chối"];
@@ -19,32 +18,18 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function StayForm({
-  mode,
-  stay,
-  contracts,
-  matchedContractId,
-}: {
-  mode: "create" | "edit";
-  stay?: StayRow;
-  contracts: ContractOption[];
-  matchedContractId?: string;
-}) {
-  const action = mode === "create" ? createStay : updateStay;
-  const [state, formAction, pending] = useSafeActionState(action, initialState);
+export function StayForm({ contracts }: { contracts: ContractOption[] }) {
+  const [state, formAction, pending] = useSafeActionState(createStay, initialState);
+  const mode = "create";
 
   return (
     <form action={formAction} className={styles.formGrid}>
-      {mode === "edit" && (
-        <input type="hidden" name="maDangKy" value={stay?.ma_dang_ky ?? ""} />
-      )}
-
       <div className={styles.formField}>
         <label htmlFor={`maHopDong-${mode}`}>Hợp đồng</label>
         <select
           id={`maHopDong-${mode}`}
           name="maHopDong"
-          defaultValue={matchedContractId ?? ""}
+          defaultValue=""
           required
         >
           <option value="">-- Chọn hợp đồng --</option>
@@ -61,7 +46,7 @@ export function StayForm({
         <input
           id={`hoTenKhachNgoai-${mode}`}
           name="hoTenKhachNgoai"
-          defaultValue={stay?.ho_ten_khach_ngoai ?? ""}
+          defaultValue=""
           required
           maxLength={150}
         />
@@ -72,7 +57,7 @@ export function StayForm({
         <input
           id={`cccdKhachNgoai-${mode}`}
           name="cccdKhachNgoai"
-          defaultValue={stay?.cccd_khach_ngoai ?? ""}
+          defaultValue=""
           required
           maxLength={20}
         />
@@ -84,7 +69,7 @@ export function StayForm({
           id={`tuNgay-${mode}`}
           name="tuNgay"
           type="date"
-          defaultValue={stay?.tu_ngay?.slice(0, 10) ?? today()}
+          defaultValue={today()}
           required
         />
       </div>
@@ -95,7 +80,7 @@ export function StayForm({
           id={`denNgay-${mode}`}
           name="denNgay"
           type="date"
-          defaultValue={stay?.den_ngay?.slice(0, 10) ?? today()}
+          defaultValue={today()}
           required
         />
       </div>
@@ -105,7 +90,7 @@ export function StayForm({
         <select
           id={`trangThai-${mode}`}
           name="trangThai"
-          defaultValue={stay?.trang_thai ?? "Chờ duyệt"}
+          defaultValue="Chờ duyệt"
         >
           {STAY_STATUSES.map((status) => (
             <option key={status} value={status}>
@@ -120,7 +105,7 @@ export function StayForm({
           id={`camKetAnNinh-${mode}`}
           name="camKetAnNinh"
           type="checkbox"
-          defaultChecked={stay?.cam_ket_an_ninh ?? false}
+          defaultChecked={false}
         />
         Khách đã cam kết an ninh
       </label>
@@ -149,10 +134,8 @@ export function StayForm({
             <>
               <LoaderCircle size={15} className={styles.spinner} /> Đang lưu...
             </>
-          ) : mode === "create" ? (
-            "Đăng ký khách qua đêm"
           ) : (
-            "Lưu thay đổi"
+            "Đăng ký khách qua đêm"
           )}
         </button>
       </div>
@@ -188,36 +171,18 @@ export function DeleteStayButton({
   );
 }
 
-export function StayEditorToggle({
-  stay,
-  contracts,
-  matchedContractId,
-}: {
-  stay: StayRow;
-  contracts: ContractOption[];
-  matchedContractId?: string;
-}) {
-  const [open, setOpen] = useState(false);
+export function ApproveStayButton({ maDangKy }: { maDangKy: string }) {
+  const [state, formAction, pending] = useSafeActionState(approveStay, initialState);
 
   return (
-    <>
-      <button
-        className={styles.linkButton}
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? "Đóng" : "Sửa"}
-      </button>
-      {open && (
-        <div className={styles.inlineEditor}>
-          <StayForm
-            mode="edit"
-            stay={stay}
-            contracts={contracts}
-            matchedContractId={matchedContractId}
-          />
-        </div>
-      )}
-    </>
+    <span className={styles.rowAction}>
+      <form action={formAction}>
+        <input type="hidden" name="maDangKy" value={maDangKy} />
+        <button className={styles.linkButton} type="submit" disabled={pending || !!state.success}>
+          {pending ? "Đang duyệt..." : state.success ? "Đã duyệt" : "Duyệt"}
+        </button>
+      </form>
+      {state.error && <span role="alert" className={styles.rowError}>{state.error}</span>}
+    </span>
   );
 }

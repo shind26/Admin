@@ -188,19 +188,27 @@ export function ResidentTableView({ tenants }: { tenants: TenantRow[] }) {
                             borderRadius: 999,
                             fontSize: 12,
                             fontWeight: 600,
-                            background: t.da_doi_mat_khau
+                            background: t.trang_thai_tai_khoan === "Khoa"
+                              ? "var(--status-danger-bg)"
+                              : t.da_doi_mat_khau
                               ? "var(--primary-subtle)"
                               : "var(--status-warning-bg)",
-                            color: t.da_doi_mat_khau
+                            color: t.trang_thai_tai_khoan === "Khoa"
+                              ? "var(--status-danger-text)"
+                              : t.da_doi_mat_khau
                               ? "var(--primary)"
                               : "var(--status-warning-text)",
-                            border: `1px solid ${t.da_doi_mat_khau
+                            border: `1px solid ${t.trang_thai_tai_khoan === "Khoa"
+                              ? "var(--status-danger-border)"
+                              : t.da_doi_mat_khau
                               ? "var(--border-strong)"
                               : "var(--status-warning-border)"}`,
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {t.da_doi_mat_khau ? "Đã kích hoạt" : "Chờ đổi mật khẩu"}
+                          {t.trang_thai_tai_khoan === "Khoa" ? "Đã khóa"
+                            : t.trang_thai_tai_khoan !== "HoatDong" ? "Tạm khóa"
+                            : t.da_doi_mat_khau ? "Đã kích hoạt" : "Chờ đổi mật khẩu"}
                         </span>
                       )}
                     </td>
@@ -280,7 +288,7 @@ export function ResidentTableView({ tenants }: { tenants: TenantRow[] }) {
       {selectedTenant && (
         <ResidentDrawer
           key={selectedTenant.ma_khach}
-          tenant={selectedTenant}
+          tenant={tenants.find(tenant => tenant.ma_khach === selectedTenant.ma_khach) ?? selectedTenant}
           vehicles={residentVehicles}
           contracts={residentContracts}
           onClose={() => setSelectedTenant(null)}

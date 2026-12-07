@@ -117,6 +117,96 @@ Giữ các kiểm tra thủ công để không mở nhầm phòng đang thuê/c�
   `P203`, đợt đầu và phần còn lại. Xác minh đúng hóa đơn, số tiền, trạng thái và
   chỉ số mọi phòng giữ nguyên. Không sửa dữ liệu hay cấu trúc Supabase.
 
+## Chỉ cập nhật chỉ số phòng sau khi quản trị duyệt
+
+- Mobile không ghi bảng phòng khi tải màn hình điện nước hoặc gửi chỉ số. Khách
+  chỉ tạo bản ghi `Chờ duyệt`; web giữ bước cập nhật phòng khi quản trị duyệt.
+- Chỉ đọc lịch sử đúng hợp đồng, không tải toàn bộ kỳ của các khách khác. Mốc số
+  lấy từ phòng; nếu thiếu, chỉ dự phòng bằng kỳ trước đã duyệt, bỏ qua chờ/từ chối.
+- Gửi chỉ tạo mới, không upsert ghi đè bản ghi đã có; ảnh có đường dẫn riêng cho
+  từng lần gửi. Gửi trùng báo người dùng tải lại trạng thái bằng tiếng Việt.
+- Đạt 12 kiểm thử Flutter với HTTP giả: các trạng thái hiện tại/kỳ trước, thiếu
+  số phòng, hợp đồng khác, lỗi tải, gửi chờ duyệt và xung đột trùng kỳ. Không thay
+  đổi cấu trúc hoặc dữ liệu Supabase thật; không sửa dữ liệu bị ảnh hưởng trước đây.
+
+## Thông báo lỗi dễ hiểu cho người dùng — rà soát ngày 03/12/2026
+
+- Mobile: thay lỗi ngoại lệ trực tiếp trong đổi/quên mật khẩu, gửi/xóa sự cố,
+  xác nhận bàn giao, ký hợp đồng, xuất PDF hợp đồng/phụ lục, gửi/hủy yêu cầu
+  chuyển/trả phòng, đăng ký/hủy lưu trú, đặt/hủy lịch hẹn/đặt cọc, xác nhận cọc,
+  thêm/xóa phương tiện và mở Zalo/cuộc gọi. Giữ nội dung người dùng nhập khi lỗi.
+- Bỏ hướng dẫn khách tắt RLS/chỉnh quyền bảng Supabase. Lỗi quyền truy cập hiện
+  hướng dẫn liên hệ ban quản lý; lỗi mạng, phiên đăng nhập, trùng thông tin và
+  quyền máy ảnh có thông báo tiếng Việt riêng. Chỉ các lỗi nghiệp vụ do app tự
+  tạo mới được giữ nguyên nội dung; không dùng chuỗi ngoại lệ thô làm thông báo.
+- VNPay không hiện mô tả lỗi kỹ thuật của WebView. Lỗi gửi SMS không đưa thông báo
+  nhà cung cấp/mã HTTP lên giao diện. Không thay đổi cơ chế OTP/thanh toán.
+- Nhắn tin mobile/web và tải ảnh phòng trên web chỉ nhận thông báo lỗi API nằm
+  trong danh sách tiếng Việt đã xác định; phản hồi lạ dùng hướng dẫn thử lại.
+  API thông báo web thay “Lỗi máy chủ” bằng hướng dẫn tải lại đơn giản.
+- Flutter có giao diện thay thế tiếng Việt khi dựng widget lỗi; chi tiết chẩn
+  đoán vẫn ở log, không đưa lên màn hình. Không thay đổi phân quyền Supabase.
+- Đạt 28 kiểm thử Flutter bằng dữ liệu/HTTP giả, gồm giao diện mật khẩu, sự cố
+  và widget lỗi. Bộ lọc web chặn 7 mẫu không an toàn, giữ 54 thông báo hợp lệ;
+  TypeScript và ESLint các file web thay đổi đạt. Phân tích toàn bộ Flutter
+  không có lỗi; vẫn còn cảnh báo/lưu ý về mã hiện có. Không ghi dữ liệu Supabase.
+- Thay đổi web nằm trong mã cục bộ, cần deploy bản web mới để áp dụng trên Vercel.
+
+## Tải PDF hợp đồng chưa ký trên mobile — 06/12/2026
+
+- Lối mở hợp đồng từ hồ sơ/trang chủ không kết luận “chưa có” chỉ vì dữ liệu màn
+  hình chưa tải, không truyền mã mẫu HD001. Tra cứu lại hợp đồng đúng tài khoản.
+- Mỗi lần xuất PDF tải lại hợp đồng đã lưu và kiểm tra quyền tài khoản. Lỗi mạng
+  được phân biệt với trường hợp thực sự chưa có hợp đồng; không xuất tài liệu mẫu.
+- Cho tải hợp đồng chưa đủ chữ ký: mỗi trang có nhãn “CHƯA KÝ”, ghi rõ bên chưa ký,
+  ô chữ ký còn thiếu hiện “Chưa ký”, tên file có hậu tố `_CHUA_KY`. Bản đã đủ chữ ký
+  không có nhãn này. Dùng giá thuê, tiền cọc và đơn giá điện nước đã lưu của hợp đồng.
+- Đọc/xuất hợp đồng không tự chèn chữ ký Bên A, không tự cập nhật hợp đồng/phòng
+  theo phụ lục. Chỉ sử dụng chữ ký đã lưu; chữ ký hỏng/lỗi tải báo thử lại an toàn.
+- Đạt 13 kiểm thử Flutter với HTTP giả: chưa ký, thiếu A/B, đủ hai bên, tải lại
+  giá mới, lỗi mạng, chưa có hợp đồng, hợp đồng khác, HD001 hợp lệ, người ở cùng,
+  thiếu đơn giá, chữ ký hỏng và đổi tài khoản. Đã đọc lại 5 file PDF thật để kiểm tra
+  nhãn trên từng trang, thông tin hợp đồng và các mức giá; file/dữ liệu đều giả lập.
+  Không thay đổi cấu trúc hoặc dữ liệu Supabase; file kiểm thử được dọn sau kiểm tra.
+
+## Hiển thị chỉ số bàn giao cho khách mới — 06/12/2026
+
+- Màn hình điện nước tra lại hợp đồng của tài khoản đang đăng nhập và lấy phòng
+  từ hợp đồng, bỏ mã phòng/hợp đồng mẫu trong các lối mở màn hình này.
+- Khách chưa có kỳ điện nước vẫn xem được mốc điện/nước bàn giao đã lưu của phòng.
+  Thiếu đơn giá không che mốc chỉ số; chỉ chờ xác nhận đơn giá trước khi chốt kỳ.
+  Giá trị 0 đã ghi nhận hiển thị bình thường; giá trị rỗng hiện “Chưa ghi nhận”,
+  không dùng số mẫu 210/36 hoặc tự suy đoán bằng 0 để chốt chỉ số.
+- Giải thích ngay tại mốc bàn giao: khi nhận phòng thanh toán cọc và tháng tiền nhà
+  đầu tiên, điện nước tính theo sử dụng và thu ở kỳ sau. Không tự tạo/đổi hóa đơn
+  lúc xem mốc. Gửi chỉ số vẫn chỉ tạo Chờ duyệt, không cập nhật phòng hoặc hóa đơn.
+- Đạt 13 kiểm thử Flutter/HTTP giả: khách mới, thiếu giá, số 0, thiếu một/hai mốc,
+  bản ghi chờ/từ chối, mốc kỳ hiện tại, phòng truyền vào bị cũ, tự tìm hợp đồng,
+  hợp đồng người khác, lỗi mạng và gửi chỉ số. Không thay đổi cấu trúc/dữ liệu
+  Supabase; không tự tạo hai hóa đơn đầu kỳ hoặc ghi bù mốc bàn giao vào dữ liệu thật.
+
+## Làm mới phòng sau khi web duyệt chuyển phòng — 06/12/2026
+
+- Mobile tải lại hợp đồng thuộc tài khoản đang đăng nhập, không tái dùng hợp đồng
+  trong bộ nhớ khi làm mới. Phòng/tòa nhà/giá thuê/tài sản lấy theo dữ liệu đã lưu.
+- Bỏ việc home và màn hình tiến độ tự sinh phụ lục, đổi phòng/giá thuê/trạng thái
+  từ yêu cầu hoặc phụ lục cũ. Phụ lục cũ không được ghi đè kết quả web đã duyệt.
+- Làm mới khi quay lại app; Realtime cập nhật hợp đồng hiện tại; kiểm tra dự phòng
+  mỗi 15 giây lúc ở foreground. Nếu hợp đồng không đổi, không tải lại toàn bộ phòng.
+  Phản hồi cũ về muộn không được ghi đè trạng thái của lần tải mới hơn.
+- Đạt 12 kiểm thử Flutter/HTTP giả: dữ liệu cache, phòng/giá/tòa/tài sản, phụ lục
+  cũ, nhiều lần chuyển, polling, quay lại app, dừng polling nền, hợp đồng bị gỡ,
+  lỗi mạng/thử lại và phản hồi về muộn. Không thực hiện chuyển phòng thật khi test.
+- Đối chiếu Supabase chỉ đọc thấy HD001 đang ở P105, trong khi yêu cầu
+  YCCP_46787735 và phụ lục PL9D37A014 đã duyệt sang P303, ngày hẹn 01/01/2027.
+  Giá đã duyệt 4.200.000 đ/tháng; tiền cọc hiện đã là 4.200.000 đ, không cộng lại.
+  Chủ dự án đã duyệt áp dụng ngay ngày 06/12/2026. Đã chạy
+  `database/repairs/20261206_restore_hd001_approved_transfer.sql` trong giao dịch:
+  HD001 -> P303, giá thuê 4.200.000 đ; P105 Trống, P303 Đang thuê. Giữ nguyên cọc
+  4.200.000 đ. Đã đối chiếu dấu kiểm tra toàn bộ hóa đơn/chi tiết/phiếu thu/phụ lục/
+  yêu cầu/giữ chỗ/hồ sơ khách, hợp đồng và phòng khác: không thay đổi. Không đổi
+  lịch hẹn đã lưu; quy tắc đã thống nhất là duyệt chuyển phòng thì áp dụng ngay.
+
 ## Nhắn tin văn bản — web quản trị và app khách
 
 Trang `/tin-nhan` và API `/api/messages` dành cho quản trị; app khách dùng API
@@ -607,3 +697,17 @@ flowchart TD
      2. Cập nhật chỉ số mới nhất ngược lại vào bảng `public.phong`.
      3. Tự động kết chuyển chi tiết dịch vụ và sinh Hóa đơn tiền phòng & dịch vụ trọn gói (`public.hoa_don`).
    - Nhờ vậy, khi khách cũ rời đi hoặc đổi khách mới, số đo hiện tại của phòng luôn được kế thừa mượt mà mà không bị thất thoát hay phải nhập tay lại từ đầu.
+
+
+## Phí dịch vụ trên hóa đơn mới
+
+Khi quản trị chốt/duyệt chỉ số, hóa đơn mới gồm tiền thuê phòng, điện/nước và các dịch vụ
+đang áp dụng theo tháng. Wifi tính một lần/phòng, rác theo số người đang ở,
+phí xe theo số xe đã duyệt của khách đang ở đúng phòng. Dịch vụ theo lần không tự cộng hàng tháng.
+Mỗi khoản xuất hiện riêng trong chi tiết hóa đơn, tổng phí vào `tien_dich_vu_khac`.
+
+Phí kỳ đã chốt được lưu bằng `chi_tiet_dich_vu`; kỳ sau cùng hợp đồng giữ đơn giá đã lưu,
+đồng thời cập nhật số người/xe tại lúc lập hóa đơn. Không đổi đơn giá điện/nước đã lưu trên hợp đồng.
+Chạy lại cùng kỳ không cộng phí trùng. Hóa đơn đã tồn tại không được bổ sung phí còn thiếu;
+hóa đơn có bất kỳ phiếu thu hoặc đã thanh toán được chặn tính lại từ chỉ số.
+Không cần migration hay thay đổi cấu trúc Supabase. Chưa cập nhật dữ liệu hóa đơn cũ.

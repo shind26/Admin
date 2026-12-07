@@ -10,7 +10,7 @@ import { getCurrentAccount, requireScope } from "@/lib/session";
 
 export type StayFormState = { error: string | null; success: string | null };
 
-export const STAY_STATUSES = ["Chờ duyệt", "Đã duyệt", "Hết hạn", "Từ chối", "Đã hủy"];
+const STAY_STATUSES = ["Chờ duyệt", "Đã duyệt", "Hết hạn", "Từ chối", "Đã hủy"];
 
 function text(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -116,8 +116,8 @@ export async function createStay(
   }
 }
 
-/** Cập nhật đăng ký theo StayController.Edit. */
-export async function updateStay(
+/** Duyệt trực tiếp đăng ký đang chờ, giữ nguyên thông tin khách đã gửi. */
+export async function approveStay(
   _previous: StayFormState,
   formData: FormData,
 ): Promise<StayFormState> {
@@ -125,69 +125,24 @@ export async function updateStay(
     const account = await getCurrentAccount();
     if (!account) return { error: "Phiên đăng nhập đã hết hạn.", success: null };
     const { scope } = await requireScope();
-
     const maDangKy = text(formData, "maDangKy");
-    const maHopDong = text(formData, "maHopDong");
-
     if (!maDangKy) return { error: "Thiếu mã đăng ký.", success: null };
 
-    const stayGuard = await assertStayInScope(maDangKy, scope);
-    if (stayGuard) return { error: stayGuard, success: null };
-    const contractGuard = await assertContractInScope(maHopDong, scope);
-    if (contractGuard) return { error: contractGuard, success: null };
-    const hoTen = text(formData, "hoTenKhachNgoai");
-    const cccd = text(formData, "cccdKhachNgoai");
-    const tuNgay = text(formData, "tuNgay");
-    const denNgay = text(formData, "denNgay");
-    const trangThai = stayStatus(text(formData, "trangThai"));
-    const camKet = formData.get("camKetAnNinh") === "on";
+    const guard = await assertStayInScope(maDangKy, scope);
+    if (guard) return { error: guard, success: null };
 
-    if (!maDangKy) return { error: "Thiếu mã đăng ký.", success: null };
-    if (!hoTen || !cccd || !tuNgay || !denNgay) {
-      return {
-        error: "Vui lòng nhập đầy đủ tên khách, CCCD và thời gian lưu trú.",
-        success: null,
-      };
-    }
-    if (denNgay < tuNgay) {
-      return {
-        error: "Ngày kết thúc không được trước ngày bắt đầu.",
-        success: null,
-      };
-    }
-    if (!STAY_STATUSES.includes(trangThai)) {
-      return { error: "Trạng thái không hợp lệ.", success: null };
-    }
-
-    try {
-      const contract = await resolveContract(maHopDong);
-      if (!contract) return { error: "Không tìm thấy hợp đồng.", success: null };
-
-      const { rowCount } = await getDbPool().query(
-        `UPDATE public.dang_ky_khach_qua_dem
-         SET ma_phong = $2, ma_khach_dang_ky = $3, ho_ten_khach_ngoai = $4, cccd_khach_ngoai = $5,
-             tu_ngay = $6, den_ngay = $7, cam_ket_an_ninh = $8, trang_thai = $9
-         WHERE ma_dang_ky = $1`,
-        [
-          maDangKy,
-          contract.ma_phong,
-          contract.ma_khach_dai_dien,
-          hoTen,
-          cccd,
-          tuNgay,
-          denNgay,
-          camKet,
-          trangThai,
-        ],
-      );
-      if (rowCount === 0)
-        return { error: "Không tìm thấy đăng ký.", success: null };
-    } catch {
-      return { error: "Không thể cập nhật đăng ký. Hãy thử lại.", success: null };
+    const { rowCount } = await getDbPool().query(
+      `UPDATE public.dang_ky_khach_qua_dem
+       SET trang_thai = 'Đã duyệt'
+       WHERE ma_dang_ky = $1 AND trang_thai = 'Chờ duyệt'`,
+      [maDangKy],
+    );
+    if (rowCount !== 1) {
+      return { error: "Đăng ký không còn chờ duyệt. Vui lòng tải lại danh sách.", success: null };
     }
 
     revalidatePath("/khach-thue/tam-tru");
-    return { error: null, success: "Cập nhật đăng ký thành công." };
+    return { error: null, success: "Đã duyệt đăng ký khách qua đêm." };
   } catch (error) {
     return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
   }

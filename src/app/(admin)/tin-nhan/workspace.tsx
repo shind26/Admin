@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { publicApiError } from "@/lib/public-api-error";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Modal } from "@/components/modal";
 import { MESSAGE_MAX_LENGTH, messageLength, normalizeMessage, validMessage, type ChatContact, type ConversationItem, type HistoryPage, type InboxPage, type MessageItem } from "@/lib/messaging-types";
@@ -26,7 +27,7 @@ async function api<T>(url: string, body?: unknown, signal?: AbortSignal): Promis
       ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
     const data = await response.json();
-    if (!response.ok) throw new ChatApiError(typeof data.error === "string" ? data.error : "Chưa thể thực hiện yêu cầu. Vui lòng thử lại.", response.status);
+    if (!response.ok) throw new ChatApiError(publicApiError(data.error, "Chưa thể thực hiện yêu cầu. Vui lòng thử lại."), response.status);
     return data as T;
   } catch (error) {
     if (error instanceof ChatApiError) throw error;
@@ -87,7 +88,7 @@ export function MessagingWorkspace({ actorId, available }: { actorId: string; av
   const closeNew = useCallback(() => setNewOpen(false), []);
   const handleError = useCallback((error: unknown) => {
     if (error instanceof ChatApiError && error.status === 401) setExpired(true);
-    return error instanceof Error ? error.message : "Chưa thể thực hiện yêu cầu. Vui lòng thử lại.";
+    return error instanceof ChatApiError ? error.message : "Chưa thể thực hiện yêu cầu. Vui lòng thử lại.";
   }, []);
   const resetHistory = () => {
     messagesRef.current = []; syncCursor.current = ""; nearBottom.current = true; anchor.current = null;

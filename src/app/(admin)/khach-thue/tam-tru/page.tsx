@@ -4,7 +4,7 @@ import { AdminPageSkeleton } from "@/components/admin-skeleton";
 import { requireScope } from "@/lib/session";
 import { getActiveContracts, getOvernightStays } from "@/lib/queries";
 import { ScopeQuery } from "@/lib/scope";
-import { DeleteStayButton, StayEditorToggle, StayForm } from "./stay-forms";
+import { ApproveStayButton, DeleteStayButton, StayForm } from "./stay-forms";
 import styles from "@/components/business.module.css";
 
 type SearchParams = Promise<{ status?: string; keyword?: string }>;
@@ -85,7 +85,7 @@ async function StaysContent({ searchParams }: { searchParams: SearchParams }) {
         <summary className={styles.createSummary}>
           + Đăng ký khách qua đêm
         </summary>
-        <StayForm mode="create" contracts={contracts} />
+        <StayForm contracts={contracts} />
       </details>
 
       <form className={styles.filterCard} action="/khach-thue/tam-tru">
@@ -144,11 +144,6 @@ async function StaysContent({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               ) : (
                 stays.map((stay) => {
-                  const matched = contracts.find(
-                    (contract) =>
-                      contract.ma_phong === stay.ma_phong &&
-                      contract.ten_khach === stay.ten_nguoi_dang_ky,
-                  );
                   return (
                     <tr key={stay.ma_dang_ky}>
                       <td>
@@ -177,11 +172,9 @@ async function StaysContent({ searchParams }: { searchParams: SearchParams }) {
                       </td>
                       <td>
                         <div className={styles.actionCell}>
-                          <StayEditorToggle
-                            stay={stay}
-                            contracts={contracts}
-                            matchedContractId={matched?.ma_hop_dong}
-                          />
+                          {stay.trang_thai === "Chờ duyệt" && (
+                            <ApproveStayButton maDangKy={stay.ma_dang_ky} />
+                          )}
                           <DeleteStayButton
                             maDangKy={stay.ma_dang_ky}
                             hoTen={stay.ho_ten_khach_ngoai ?? stay.ma_dang_ky}

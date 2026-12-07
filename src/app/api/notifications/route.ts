@@ -397,7 +397,7 @@ export async function GET() {
       });
     } catch (error) {
       console.error("Lỗi lấy thông báo hệ thống:", error);
-      return NextResponse.json({ error: "Lỗi máy chủ", total: 0, items: [] }, { status: 500 });
+      return NextResponse.json({ error: "Chưa thể tải thông báo. Vui lòng thử lại sau.", total: 0, items: [] }, { status: 500 });
     }
   } catch (error) {
     return actionError(error, NextResponse.json({ error: "Chưa thể tải thông báo. Vui lòng thử lại.", total: 0, items: [] }, { status: 503 }));

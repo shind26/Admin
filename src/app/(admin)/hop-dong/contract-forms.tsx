@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { contractEditSnapshot } from "@/lib/contract-write-guard";
 import { useSafeActionState } from "@/components/use-safe-action-state";
 import Link from "next/link";
 import {
@@ -108,6 +109,8 @@ export function ContractForm({
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
+
+  const [editSnapshot] = useState(() => contract ? contractEditSnapshot(contract) : "");
 
   // Lọc phòng: Không được chọn phòng có trạng thái 'Đã đặt cọc' hoặc 'Đang thuê'
   const availableRooms = rooms.filter((room) => {
@@ -321,6 +324,7 @@ export function ContractForm({
 
       {mode === "edit" && (
         <>
+          <input type="hidden" name="editSnapshot" value={editSnapshot} />
           <input type="hidden" name="ngayKy" value={contract?.ngay_ky?.slice(0, 10) ?? ""} />
           <input type="hidden" name="ngayBd" value={contract?.ngay_bd?.slice(0, 10) ?? ""} />
           <input type="hidden" name="tienDatCoc" value={contract?.tien_dat_coc ?? ""} />

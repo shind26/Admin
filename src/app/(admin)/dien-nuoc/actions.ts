@@ -2,6 +2,8 @@
 
 import { actionError, ACTION_UNAVAILABLE } from "@/lib/action-errors";
 
+import { getInvoiceServiceLines, appendInvoiceServiceDetails, InvoiceServiceError, type InvoiceServiceLine } from "@/lib/invoice-services";
+import { meterReviewVersion } from "@/lib/meter-review";
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import type { PoolClient } from "pg";
@@ -79,7 +81,7 @@ async function validate(
 /** Ghi chỉ số theo MeterController.Create. */
 class MeterInputError extends Error {}
 
-async function saveMeterReading(formData: FormData, editing: boolean): Promise<MeterFormState> {
+async function saveMeterReading(formData: FormData, editing: boolean, approving = false): Promise<MeterFormState> {
   const account = await getCurrentAccount();
   if (!account) return { error: "Phiên đăng nhập đã hết hạn.", success: null };
   const { scope } = await requireScope();
@@ -108,20 +110,30 @@ async function saveMeterReading(formData: FormData, editing: boolean): Promise<M
     await client.query("SELECT ma_hop_dong FROM public.hop_dong WHERE ma_hop_dong = $1 FOR UPDATE", [maHopDong]);
     let oldDien = number(formData, "chiSoDienCu");
     let oldNuoc = number(formData, "chiSoNuocCu");
-    let status = editing ? text(formData, "trangThai") || "Chờ duyệt" : "Đã duyệt";
+    const status = !editing || approving ? "Đã duyệt" : "Chờ duyệt";
     if (editing) {
-      const { rows } = await client.query<{
-        trang_thai_duyet: string; chi_so_dien_cu: string; chi_so_nuoc_cu: string; ma_hop_dong: string; thang_nam: string;
-      }>("SELECT * FROM public.chi_so_dien_nuoc WHERE ma_ky = $1 FOR UPDATE", [maKy]);
+      const { rows } = await client.query(
+        "SELECT *, ngay_ghi_nhan::text AS ngay_ghi_nhan FROM public.chi_so_dien_nuoc WHERE ma_ky = $1 FOR UPDATE", [maKy]);
       if (!rows[0]) throw new MeterInputError("Không tìm thấy kỳ ghi chỉ số.");
       const current = rows[0];
+      if (current.trang_thai_duyet !== "Chờ duyệt") {
+        throw new MeterInputError("Chỉ số đã được duyệt hoặc từ chối. Không thể chỉnh sửa lại.");
+      }
       const currentPeriod = current.thang_nam.replace(/^(\d{2})\/(\d{4})$/, "$2-$1");
-      if (current.trang_thai_duyet !== "Chờ duyệt" && (status !== current.trang_thai_duyet || maHopDong !== current.ma_hop_dong || thangNam !== currentPeriod)) {
-        throw new MeterInputError("Không thể đổi trạng thái, hợp đồng hoặc kỳ của chỉ số đã duyệt/từ chối.");
+      if (maHopDong !== current.ma_hop_dong || thangNam !== currentPeriod) {
+        throw new MeterInputError("Hợp đồng hoặc kỳ ghi đã thay đổi. Vui lòng tải lại danh sách.");
+      }
+      if (approving && text(formData, "reviewVersion") !== meterReviewVersion(current)) {
+        throw new MeterInputError("Chỉ số hoặc ảnh khách gửi đã thay đổi từ khi mở form. Vui lòng đóng form và mở lại để kiểm tra.");
+      }
+      if (!approving && text(formData, "trangThai") && text(formData, "trangThai") !== "Chờ duyệt") {
+        throw new MeterInputError("Vui lòng mở form Duyệt chỉ số để kiểm tra và xác nhận duyệt.");
+      }
+      if (current.chi_so_dien_cu === null || current.chi_so_nuoc_cu === null) {
+        throw new MeterInputError("Kỳ này chưa đủ chỉ số cũ. Vui lòng đối chiếu dữ liệu bàn giao trước khi duyệt.");
       }
       oldDien = Number(current.chi_so_dien_cu);
       oldNuoc = Number(current.chi_so_nuoc_cu);
-      status = text(formData, "trangThai") || current.trang_thai_duyet;
     }
     const newDien = number(formData, "chiSoDienMoi");
     const newNuoc = number(formData, "chiSoNuocMoi");
@@ -130,12 +142,10 @@ async function saveMeterReading(formData: FormData, editing: boolean): Promise<M
     const anhDien = text(formData, "anhDien") || text(formData, "anhCongToDien") || null;
     const anhNuoc = text(formData, "anhNuoc") || text(formData, "anhCongToNuoc") || null;
     if (editing) {
-      await client.query(
-        `UPDATE public.chi_so_dien_nuoc SET ma_hop_dong=$2, thang_nam=$3,
-         chi_so_dien_moi=$4, chi_so_nuoc_moi=$5, ngay_ghi_nhan=$6, trang_thai_duyet=$7,
-         anh_dien=COALESCE($8,anh_dien), anh_nuoc=COALESCE($9,anh_nuoc) WHERE ma_ky=$1`,
-        [maKy, maHopDong, thangNam, newDien, newNuoc, recordedAt, status, anhDien, anhNuoc],
-      );
+      const result = await client.query(
+        `UPDATE public.chi_so_dien_nuoc SET chi_so_dien_moi=$2,chi_so_nuoc_moi=$3,trang_thai_duyet=$4
+         WHERE ma_ky=$1 AND trang_thai_duyet='Chờ duyệt'`, [maKy, newDien, newNuoc, status]);
+      if (result.rowCount !== 1) throw new MeterInputError("Kỳ chỉ số vừa được xử lý. Vui lòng tải lại danh sách.");
     } else {
       await client.query(
         `INSERT INTO public.chi_so_dien_nuoc
@@ -155,15 +165,15 @@ async function saveMeterReading(formData: FormData, editing: boolean): Promise<M
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
-    if (!(error instanceof MeterInputError)) console.error("Save meter reading:", error);
-    return { error: error instanceof MeterInputError ? error.message : "Không thể lưu chỉ số và đồng bộ hóa đơn. Vui lòng thử lại.", success: null };
+    if (!(error instanceof MeterInputError || error instanceof InvoiceServiceError)) console.error("Save meter reading:", error);
+    return { error: (error instanceof MeterInputError || error instanceof InvoiceServiceError) ? error.message : "Không thể lưu chỉ số và đồng bộ hóa đơn. Vui lòng thử lại.", success: null };
   } finally {
     client.release();
   }
   revalidatePath("/dien-nuoc");
   revalidatePath("/phong");
   revalidatePath("/hoa-don");
-  return { error: null, success: "Lưu chỉ số điện nước thành công." };
+  return { error: null, success: approving ? "Đã duyệt chỉ số và đồng bộ hóa đơn thành công." : "Lưu chỉ số điện nước thành công." };
 }
 
 export async function createMeterReading(_previous: MeterFormState, formData: FormData): Promise<MeterFormState> {
@@ -242,6 +252,7 @@ async function syncMeterToInvoice(
   tienDien: number;
   tienNuoc: number;
   tongDienNuoc: number;
+  tienDichVu: number;
 }> {
   // 1. Lấy thông tin kỳ chỉ số và hợp đồng
   const { rows: meterRows } = await client.query(
@@ -275,6 +286,31 @@ async function syncMeterToInvoice(
   const tienNuoc = Math.round(nuocTieuThu * donGiaNuoc);
   const tongDienNuoc = tienDien + tienNuoc;
 
+  // 4. Tìm hoặc tạo hóa đơn
+  const { rows: existingHd } = await client.query(
+    `SELECT hd.ma_hoa_don,hd.ma_ky,hd.tien_phong,hd.tien_dich_vu_khac,hd.no_cu,hd.tong_tien,hd.trang_thai
+     FROM public.hoa_don hd LEFT JOIN public.chi_so_dien_nuoc original ON original.ma_ky=hd.ma_ky
+     WHERE hd.ma_hop_dong=$2 AND (hd.ma_ky=$1 OR
+       (CASE WHEN original.thang_nam LIKE '__/____' THEN substring(original.thang_nam FROM 4)||'-'||substring(original.thang_nam FROM 1 FOR 2) ELSE original.thang_nam END)
+       =(CASE WHEN $3::text LIKE '__/____' THEN substring($3::text FROM 4)||'-'||substring($3::text FROM 1 FOR 2) ELSE $3::text END))
+     ORDER BY (hd.ma_ky=$1) DESC FOR UPDATE OF hd`,[maKy,m.ma_hop_dong,m.thang_nam]);
+
+  if (existingHd.length>1) throw new InvoiceServiceError("Kỳ này có nhiều hóa đơn. Vui lòng đối chiếu trước khi thay đổi chỉ số.");
+  const existing=existingHd[0];
+  if(existing) {
+    if(existing.ma_ky!==maKy) throw new InvoiceServiceError("Kỳ này đã có hóa đơn gắn với một bản ghi chỉ số khác. Vui lòng đối chiếu để tránh thu trùng.");
+    const receipts=await client.query("SELECT 1 FROM public.phieu_thu WHERE ma_hoa_don=$1 LIMIT 1",[existing.ma_hoa_don]);
+    if(existing.trang_thai!=="Chưa thanh toán" || receipts.rows.length) throw new InvoiceServiceError("Hóa đơn kỳ này đã có thanh toán hoặc phiếu thu. Không thể tự đổi số tiền; vui lòng đối chiếu với ban quản lý.");
+  }
+  let serviceLines: InvoiceServiceLine[]=[];
+  // New invoices only: never backfill service charges into an already-issued invoice.
+  const addServiceLines=!existing;
+  if(addServiceLines) serviceLines=await getInvoiceServiceLines(client,m.ma_hop_dong,maKy,m.thang_nam);
+  const serviceTotal=serviceLines.reduce((sum,line)=>sum+line.amount,0);
+  const finalRent=Number(existing?.tien_phong ?? m.gia_thue_thoa_thuan ?? 0);
+  const finalDebt=Number(existing?.no_cu ?? 0);
+  const finalServices=addServiceLines?serviceTotal:Number(existing?.tien_dich_vu_khac ?? 0);
+
   // 3. Cập nhật chi_tiet_dich_vu cho ma_ky (Lưu ý: thanh_tien là GENERATED ALWAYS AS ...)
   await client.query(
     `DELETE FROM public.chi_tiet_dich_vu WHERE ma_ky = $1 AND ma_dich_vu IN ('DV_DIEN', 'DV_NUOC')`,
@@ -286,22 +322,11 @@ async function syncMeterToInvoice(
     [maKy, dienTieuThu, donGiaDien, nuocTieuThu, donGiaNuoc],
   );
 
-  // 4. Tìm hoặc tạo hóa đơn
-  const sanitizedThang = String(m.thang_nam).replace(/[^0-9]/g, "");
-  const { rows: existingHd } = await client.query(
-    `SELECT ma_hoa_don, tien_phong, tien_dich_vu_khac, no_cu, tong_tien, trang_thai
-     FROM public.hoa_don
-     WHERE ma_ky = $1 OR (ma_hop_dong = $2 AND ma_hoa_don LIKE $3)
-     ORDER BY (ma_ky = $1) DESC
-     LIMIT 1`,
-    [maKy, m.ma_hop_dong, `%${sanitizedThang}%`],
-  );
-
   let targetInvoiceId = existingHd[0]?.ma_hoa_don;
 
   if (targetInvoiceId) {
     const tienPhong = Number(existingHd[0].tien_phong ?? 0);
-    const tienDvk = Number(existingHd[0].tien_dich_vu_khac ?? 0);
+    const tienDvk = finalServices;
     const noCu = Number(existingHd[0].no_cu ?? 0);
     const newTotal = tienPhong + tongDienNuoc + tienDvk + noCu;
 
@@ -315,7 +340,7 @@ async function syncMeterToInvoice(
     // Xóa dòng điện nước cũ nếu có trong chi_tiet_hoa_don
     await client.query(
       `DELETE FROM public.chi_tiet_hoa_don
-       WHERE ma_hoa_don = $1 AND (ten_khoan_thu ILIKE '%điện%' OR ten_khoan_thu ILIKE '%nước%')`,
+       WHERE ma_hoa_don = $1 AND ten_khoan_thu NOT ILIKE 'Dịch vụ:%' AND (ten_khoan_thu ILIKE '%điện%' OR ten_khoan_thu ILIKE '%nước%')`,
       [targetInvoiceId],
     );
 
@@ -346,7 +371,7 @@ async function syncMeterToInvoice(
     // Tạo hóa đơn mới
     targetInvoiceId = "HD" + crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
     const tienPhong = Number(m.gia_thue_thoa_thuan ?? 0);
-    const tienDvk = 0;
+    const tienDvk = finalServices;
     const noCu = 0;
     const tongTien = tienPhong + tongDienNuoc + tienDvk + noCu;
 
@@ -404,97 +429,20 @@ async function syncMeterToInvoice(
     );
   }
 
-  return { maHoaDon: targetInvoiceId, tienDien, tienNuoc, tongDienNuoc };
+  if(addServiceLines) await appendInvoiceServiceDetails(client,targetInvoiceId,maKy,serviceLines);
+  // Existing detail triggers categorize by words; write authoritative categories after all detail changes.
+  await client.query(`UPDATE public.hoa_don SET tien_phong=$2,tien_dien_nuoc=$3,tien_dich_vu_khac=$4,no_cu=$5,tong_tien=$6 WHERE ma_hoa_don=$1`,
+    [targetInvoiceId,finalRent,tongDienNuoc,finalServices,finalDebt,finalRent+tongDienNuoc+finalServices+finalDebt]);
+  return { maHoaDon: targetInvoiceId, tienDien, tienNuoc, tongDienNuoc, tienDichVu: finalServices };
 }
 
-/** Duyệt nhanh kỳ ghi chỉ số (1-click) kèm tự động kết chuyển Hóa đơn */
-export async function approveMeterReading(
-  maKy: string,
-): Promise<MeterFormState> {
+/** Review corrected readings and approve them atomically with room meters and billing. */
+export async function approveMeterReading(_previous: MeterFormState, formData: FormData): Promise<MeterFormState> {
   try {
-    const account = await getCurrentAccount();
-    if (!account) return { error: "Phiên đăng nhập đã hết hạn.", success: null };
-    const { scope } = await requireScope();
-
-    if (!maKy) return { error: "Thiếu mã kỳ.", success: null };
-    const meterGuard = await assertMeterInScope(maKy, scope);
-    if (meterGuard) return { error: meterGuard, success: null };
-
-    const client = await getDbPool().connect();
-    try {
-      await client.query("BEGIN");
-
-      const { rows: currentRows } = await client.query<{ trang_thai_duyet: string }>(
-        "SELECT trang_thai_duyet FROM public.chi_so_dien_nuoc WHERE ma_ky = $1 FOR UPDATE",
-        [maKy],
-      );
-      if (currentRows.length === 0) {
-        await client.query("ROLLBACK");
-        return { error: "Không tìm thấy kỳ ghi chỉ số.", success: null };
-      }
-      if (currentRows[0].trang_thai_duyet !== "Chờ duyệt") {
-        await client.query("ROLLBACK");
-        return {
-          error: "Chỉ số này đã được duyệt hoặc từ chối nên không thể thay đổi nữa. Vui lòng tải lại danh sách.",
-          success: null,
-        };
-      }
-
-      const { rowCount } = await client.query(
-        `UPDATE public.chi_so_dien_nuoc
-         SET trang_thai_duyet = 'Đã duyệt'
-         WHERE ma_ky = $1`,
-        [maKy],
-      );
-      if (rowCount === 0) {
-        await client.query("ROLLBACK");
-        return { error: "Không tìm thấy kỳ ghi chỉ số.", success: null };
-      }
-
-      // Cập nhật chỉ số mới vào phòng
-      const { rows: roomInfo } = await client.query<{
-        ma_phong: string;
-        chi_so_dien_moi: number | null;
-        chi_so_nuoc_moi: number | null;
-      }>(
-        `SELECT hd.ma_phong, cs.chi_so_dien_moi, cs.chi_so_nuoc_moi
-         FROM public.chi_so_dien_nuoc cs
-         JOIN public.hop_dong hd ON hd.ma_hop_dong = cs.ma_hop_dong
-         WHERE cs.ma_ky = $1
-         LIMIT 1`,
-        [maKy],
-      );
-      if (roomInfo.length > 0 && roomInfo[0].ma_phong) {
-        await client.query(
-          `UPDATE public.phong
-           SET
-             chi_so_dien = COALESCE($1, chi_so_dien),
-             chi_so_nuoc = COALESCE($2, chi_so_nuoc),
-             ngay_cap_nhat_chi_so = NOW()
-           WHERE ma_phong = $3`,
-          [roomInfo[0].chi_so_dien_moi, roomInfo[0].chi_so_nuoc_moi, roomInfo[0].ma_phong],
-        );
-      }
-
-      // Tự động kết chuyển Hóa đơn
-      const syncRes = await syncMeterToInvoice(client, maKy);
-
-      await client.query("COMMIT");
-
-      revalidatePath("/dien-nuoc");
-      revalidatePath("/phong");
-      revalidatePath("/hoa-don");
-      return {
-        error: null,
-        success: `Đã duyệt chỉ số và tự động kết chuyển Hóa đơn ${syncRes.maHoaDon} (Điện: ${syncRes.tienDien.toLocaleString("vi-VN")}đ, Nước: ${syncRes.tienNuoc.toLocaleString("vi-VN")}đ).`,
-      };
-    } catch (err) {
-      await client.query("ROLLBACK");
-      console.error("Approve meter error:", err);
-      return { error: "Không thể duyệt chỉ số điện nước.", success: null };
-    } finally {
-      client.release();
+    if (!(formData instanceof FormData)) {
+      return { error: "Vui lòng mở form Duyệt chỉ số để kiểm tra trước khi xác nhận.", success: null };
     }
+    return await saveMeterReading(formData, true, true);
   } catch (error) {
     return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
   }
@@ -529,7 +477,7 @@ export async function rejectMeterReading(
       const { rowCount } = await getDbPool().query(
         `UPDATE public.chi_so_dien_nuoc
          SET trang_thai_duyet = 'Từ chối'
-         WHERE ma_ky = $1`,
+         WHERE ma_ky = $1 AND trang_thai_duyet='Chờ duyệt'`,
         [maKy],
       );
       if (rowCount === 0) return { error: "Không tìm thấy kỳ ghi chỉ số.", success: null };
@@ -545,86 +493,12 @@ export async function rejectMeterReading(
   }
 }
 
-/** Duyệt hàng loạt các kỳ chỉ số đang chờ duyệt kèm kết chuyển Hóa đơn */
-export async function batchApproveMeterReadings(
-  maKyList: string[],
-): Promise<MeterFormState> {
+/** Legacy bulk entry cannot bypass the review form. */
+export async function batchApproveMeterReadings(_maKyList: string[]): Promise<MeterFormState> {
+  void _maKyList;
   try {
-    const account = await getCurrentAccount();
-    if (!account) return { error: "Phiên đăng nhập đã hết hạn.", success: null };
-    const { scope } = await requireScope();
-
-    if (!maKyList || maKyList.length === 0) {
-      return { error: "Chưa chọn kỳ ghi chỉ số nào.", success: null };
-    }
-
-    for (const maKy of maKyList) {
-      const meterGuard = await assertMeterInScope(maKy, scope);
-      if (meterGuard) return { error: meterGuard, success: null };
-    }
-
-    const client = await getDbPool().connect();
-    try {
-      await client.query("BEGIN");
-      const { rows: pending } = await client.query<{ ma_ky: string }>(
-        "SELECT ma_ky FROM public.chi_so_dien_nuoc WHERE ma_ky = ANY($1::text[]) AND trang_thai_duyet = 'Chờ duyệt' ORDER BY ma_ky FOR UPDATE", [maKyList],
-      );
-      if (pending.length !== new Set(maKyList).size) {
-        await client.query("ROLLBACK");
-        return { error: "Chỉ được duyệt các kỳ đang chờ duyệt và còn tồn tại.", success: null };
-      }
-
-      await client.query(
-        `UPDATE public.chi_so_dien_nuoc
-         SET trang_thai_duyet = 'Đã duyệt'
-         WHERE ma_ky = ANY($1::text[])`,
-        [maKyList],
-      );
-
-      // Cập nhật chỉ số vào từng phòng tương ứng
-      const { rows: batchRooms } = await client.query<{
-        ma_phong: string;
-        chi_so_dien_moi: number | null;
-        chi_so_nuoc_moi: number | null;
-      }>(
-        `SELECT hd.ma_phong, cs.chi_so_dien_moi, cs.chi_so_nuoc_moi
-         FROM public.chi_so_dien_nuoc cs
-         JOIN public.hop_dong hd ON hd.ma_hop_dong = cs.ma_hop_dong
-         WHERE cs.ma_ky = ANY($1::text[])`,
-        [maKyList],
-      );
-
-      for (const r of batchRooms) {
-        if (r.ma_phong) {
-          await client.query(
-            `UPDATE public.phong
-             SET
-               chi_so_dien = COALESCE($1, chi_so_dien),
-               chi_so_nuoc = COALESCE($2, chi_so_nuoc),
-               ngay_cap_nhat_chi_so = NOW()
-             WHERE ma_phong = $3`,
-            [r.chi_so_dien_moi, r.chi_so_nuoc_moi, r.ma_phong],
-          );
-        }
-      }
-
-      for (const maKy of maKyList) {
-        await syncMeterToInvoice(client, maKy);
-      }
-
-      await client.query("COMMIT");
-    } catch (err) {
-      await client.query("ROLLBACK");
-      console.error("Batch approve meter error:", err);
-      return { error: "Không thể duyệt hàng loạt chỉ số.", success: null };
-    } finally {
-      client.release();
-    }
-
-    revalidatePath("/dien-nuoc");
-    revalidatePath("/phong");
-    revalidatePath("/hoa-don");
-    return { error: null, success: `Đã duyệt và kết chuyển hóa đơn thành công cho ${maKyList.length} phòng.` };
+    if (!await getCurrentAccount()) return { error: "Phiên đăng nhập đã hết hạn.", success: null };
+    return { error: "Vui lòng mở từng kỳ để kiểm tra chỉ số rồi xác nhận duyệt.", success: null };
   } catch (error) {
     return actionError(error, { error: ACTION_UNAVAILABLE, success: null });
   }

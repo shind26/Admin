@@ -31,6 +31,7 @@ import {
   getResidentCccdImages,
 } from "./actions";
 import styles from "./resident.module.css";
+import { TenantAccountButton } from "./tenant-account-button";
 
 export function ResidentDrawer({
   tenant,
@@ -947,7 +948,9 @@ export function ResidentDrawer({
                       <span
                         className={styles.badgePill}
                       >
-                        Đang hoạt động
+                        {tenant.trang_thai_tai_khoan === "Khoa" ? "Đã khóa"
+                          : tenant.trang_thai_tai_khoan === "HoatDong" ? "Đang hoạt động"
+                          : "Tạm khóa"}
                       </span>
                     ) : (
                       <span
@@ -974,6 +977,16 @@ export function ResidentDrawer({
                   </span>
                 </div>
               </div>
+
+              {tenant.ma_tai_khoan && (
+                <TenantAccountButton
+                  key={`${tenant.ma_tai_khoan}-${tenant.trang_thai_tai_khoan}`}
+                  tenantId={tenant.ma_khach}
+                  accountId={tenant.ma_tai_khoan}
+                  name={tenant.ho_ten_khach ?? tenant.ma_khach}
+                  status={tenant.trang_thai_tai_khoan}
+                />
+              )}
 
               {/* Nút cấp lại mật khẩu */}
               <div style={{ marginTop: 20 }}>

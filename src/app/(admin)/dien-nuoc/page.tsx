@@ -15,10 +15,9 @@ import {
   CreateMeterModal,
   DeleteMeterButton,
   MeterAnomalyBadge,
-  MeterEditorToggle,
+  MeterApprovalButton,
   MeterInvoiceLink,
   MeterPhotoViewer,
-  QuickApproveButton,
   QuickRejectButton,
 } from "./meter-forms";
 import styles from "@/components/business.module.css";
@@ -228,14 +227,10 @@ async function MeterContent({ searchParams }: { searchParams: SearchParams }) {
                       >
                         {reading.trang_thai_duyet === "Chờ duyệt" && (
                           <>
-                            <QuickApproveButton maKy={reading.ma_ky} />
+                            <MeterApprovalButton reading={reading} />
                             <QuickRejectButton maKy={reading.ma_ky} />
                           </>
                         )}
-                        <MeterEditorToggle
-                          reading={reading}
-                          contracts={contracts}
-                        />
                         <DeleteMeterButton maKy={reading.ma_ky} />
                       </div>
                     </td>
