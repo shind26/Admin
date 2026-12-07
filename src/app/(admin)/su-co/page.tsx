@@ -146,7 +146,7 @@ async function IssuesContent({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               ) : (
                 issues.map((issue) => (
-                  <tr key={issue.ma_su_co}>
+                  <tr key={issue.ma_su_co} id={`issue-${issue.ma_su_co}`} style={{ scrollMarginTop: 72 }}>
                     <td className={styles.strong}>{issue.ma_su_co}</td>
                     <td>{issue.ma_phong}</td>
                     <td>{issue.ten_khach_bao || "Không xác định"}</td>

@@ -11,7 +11,11 @@ export function useSafeActionState<State extends { error: string | null }, Paylo
 ) {
   return useActionState<State, Payload>(async (previous: State, payload: Payload): Promise<State> => {
     try {
-      return await action(previous, payload);
+      const result = await action(previous, payload);
+      if ("success" in result && result.success && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("admin-notifications-refresh"));
+      }
+      return result;
     } catch {
       return {
         ...previous,

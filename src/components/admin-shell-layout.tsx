@@ -115,6 +115,9 @@ export function AdminShellLayout({
       {/* ── NỘI DUNG CHÍNH CỦA TRANG ── */}
       <main className={styles.main}>
         <div className={styles.mainContentInner}>
+          <div className={`${styles.desktopNotifications} noPrint`} data-no-print="true">
+            {bellContent}
+          </div>
           {children}
         </div>
       </main>

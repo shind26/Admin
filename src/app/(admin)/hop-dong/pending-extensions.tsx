@@ -133,7 +133,9 @@ export function PendingExtensionsQueue({
         {requests.map((r) => (
           <div
             key={r.ma_phu_luc}
+            id={`extension-${r.ma_phu_luc}`}
             style={{
+              scrollMarginTop: 72,
               border: "1px solid var(--border)",
               borderRadius: 8,
               padding: "12px 16px",

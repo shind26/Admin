@@ -139,7 +139,7 @@ async function MeterContent({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               ) : (
                 readings.map((reading) => (
-                  <tr key={reading.ma_ky}>
+                  <tr key={reading.ma_ky} id={`meter-${reading.ma_ky}`} style={{ scrollMarginTop: 72 }}>
                     <td>
                       <div className={styles.strong}>{reading.thang_nam}</div>
                       <div

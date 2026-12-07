@@ -85,7 +85,7 @@ export function PendingTransfersQueue({
           </thead>
           <tbody>
             {requests.map((req) => (
-              <tr key={req.ma_yeu_cau}>
+              <tr key={req.ma_yeu_cau} id={`transfer-${req.ma_yeu_cau}`} style={{ scrollMarginTop: 72 }}>
                 <td>
                   <div>
                     <strong style={{ color: "var(--text-main)" }}>

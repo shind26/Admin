@@ -173,6 +173,11 @@ async function SidebarUser() {
   );
 }
 
+async function AccountNotifications() {
+  const account = await requireAccount();
+  return <NotificationBell key={`${account.ma_tai_khoan}:${account.vai_tro}:${account.co_so_van_hanh ?? ""}`} />;
+}
+
 export function AdminShell({
   active,
   children,
@@ -182,7 +187,7 @@ export function AdminShell({
 }) {
   return (
     <AdminShellLayout
-      bellContent={<NotificationBell />}
+      bellContent={<Suspense fallback={null}><AccountNotifications /></Suspense>}
       sidebarContent={
         <Suspense
           fallback={

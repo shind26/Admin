@@ -88,7 +88,7 @@ export function PendingLiquidationQueue({
             {requests.map((req) => {
               const isDungHan = req.hinh_thuc === "Đúng hạn";
               return (
-                <tr key={req.ma_thanh_ly}>
+                <tr key={req.ma_thanh_ly} id={`liquidation-${req.ma_thanh_ly}`} style={{ scrollMarginTop: 72 }}>
                   <td>
                     <div>
                       <strong style={{ color: "var(--text-main)" }}>
